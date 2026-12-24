@@ -12,6 +12,22 @@ import (
 
 type Leases struct{ DB *gorm.DB }
 
+func (s Leases) CancellationRequested(ctx context.Context, id string, run worker.Claim) (bool, error) {
+	var requested bool
+	err := s.DB.WithContext(ctx).Raw(`
+	    SELECT EXISTS (SELECT 1 FROM runs WHERE id=?::text::uuid
+	    AND worker_id=? AND fence_token=? AND cancel_requested_at IS NOT NULL)`,
+		run.ID, id, run.Fence).Row().Scan(&requested)
+	return requested, err
+}
+
+func (s Leases) ConfirmCancelled(ctx context.Context, id string, run worker.Claim) (bool, error) {
+	var confirmed bool
+	err := s.DB.WithContext(ctx).Raw("SELECT confirm_run_cancelled(?::text::uuid, ?, ?)",
+		run.ID, id, run.Fence).Row().Scan(&confirmed)
+	return confirmed, err
+}
+
 func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim, bool, error) {
 	var run worker.Claim
 	err := s.DB.WithContext(ctx).Raw(`

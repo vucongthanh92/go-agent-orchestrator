@@ -8,6 +8,8 @@ import (
 )
 
 var ErrLeaseLost = errors.New("worker lease or fence no longer valid")
+var ErrCancelled = errors.New("run cancellation requested")
+var ErrStoppedAfterCancel = errors.New("runtime confirmed stopped after cancellation")
 
 type Claim struct {
 	ID      string
@@ -20,6 +22,8 @@ type Store interface {
 	Claim(context.Context, string, int) (Claim, bool, error)
 	Renew(context.Context, string, Claim, int) (bool, error)
 	Finish(context.Context, string, Claim, string) (bool, error)
+	CancellationRequested(context.Context, string, Claim) (bool, error)
+	ConfirmCancelled(context.Context, string, Claim) (bool, error)
 }
 
 type Worker struct {
@@ -60,7 +64,31 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 
 	next, stepErr := step(stepCtx, run)
 	stopHeartbeat()
-	if err := <-done; err != nil {
+	heartbeatErr := <-done
+	checkCtx, checkCancel := context.WithTimeout(ctx, w.Heartbeat)
+	requested, checkErr := w.Store.CancellationRequested(checkCtx, w.ID, run)
+	checkCancel()
+	if checkErr != nil {
+		return true, checkErr
+	}
+	if requested || errors.Is(heartbeatErr, ErrCancelled) {
+		// A nil result confirms the synchronous step returned after stopping.
+		// Interrupted runtimes must explicitly return ErrStoppedAfterCancel.
+		if stepErr != nil && !errors.Is(stepErr, ErrStoppedAfterCancel) {
+			return true, stepErr
+		}
+		checkCtx, checkCancel = context.WithTimeout(ctx, w.Heartbeat)
+		defer checkCancel()
+		ok, err := w.Store.ConfirmCancelled(checkCtx, w.ID, run)
+		if err != nil {
+			return true, err
+		}
+		if !ok {
+			return true, ErrLeaseLost
+		}
+		return true, nil
+	}
+	if err := heartbeatErr; err != nil {
 		return true, err
 	}
 	if stepErr != nil {
@@ -90,6 +118,15 @@ func (w Worker) renewUntilStopped(ctx context.Context, run Claim) error {
 			return nil
 		case <-ticker.C:
 			rpcCtx, cancel := context.WithTimeout(ctx, w.Heartbeat)
+			requested, err := w.Store.CancellationRequested(rpcCtx, w.ID, run)
+			if err != nil {
+				cancel()
+				return err
+			}
+			if requested {
+				cancel()
+				return ErrCancelled
+			}
 			ok, err := w.Store.Renew(rpcCtx, w.ID, run, w.LeaseSeconds)
 			cancel()
 			if err != nil {
