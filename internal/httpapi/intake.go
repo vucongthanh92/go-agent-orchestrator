@@ -23,6 +23,12 @@ type IntakeStore interface {
 	Create(context.Context, string, string, string, task.Intake) (task.Receipt, error)
 }
 
+type StatusStore interface {
+	TaskStatus(context.Context, string, string, string) (task.Status, error)
+	RunStatus(context.Context, string, string, string) (task.RunStatus, error)
+	CancelRun(context.Context, string, string, string) (task.RunStatus, error)
+}
+
 // NewIntake binds a single local development identity and project. Bind the
 // server to loopback until a production authentication adapter is available.
 func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, error) {
@@ -69,6 +75,9 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "task intake unavailable"})
 		}
 	})
+	if status, ok := store.(StatusStore); ok {
+		registerStatus(mux, status, project, owner, token)
+	}
 	return mux, nil
 }
 
