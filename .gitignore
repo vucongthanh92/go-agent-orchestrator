@@ -19,8 +19,8 @@ coverage.xml
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
+# Dependencies are restored from go.mod and go.sum.
+vendor/
 
 # Go workspace file
 go.work
