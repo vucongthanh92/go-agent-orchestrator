@@ -80,6 +80,13 @@ AgentJob includes run/step IDs, role, workspace reference, base digest, approved
 
 Separate RunnerManager owns Create, Inspect, Stop, WaitStopped, Destroy and isolation policy; Stop verifies actual job/session/server process tree reached terminal state. TestExecutor owns ExecChecks against immutable manifest; Publisher owns reconcile/create. Fake adapter provides deterministic results and timeout injection. A second adapter can implement the same consumer contract later without forcing a specific OpenCode transport on workflow.
 
+An agent profile has a stable `agent_id`, a human-readable `display_name`,
+a `mode` (`primary` or `subagent`), a configured `model_ref`, and an integer
+`priority`. Record the resolved profile, model and effective priority with
+each attempt. A delegated attempt also records its parent attempt ID so its
+scope and result can be traced. Model references and priority defaults are
+configuration values. See [agent profiles and scheduling priority](architecture.md#agent-profiles-and-scheduling-priority).
+
 For OpenCode M1B, verify exact pinned runtime version, CLI help or API contract; document create session/submit/status/events/result/interrupt behavior and any experimental endpoints. Do not reuse unverified examples from older releases. A shared background server may outlive the client, so use dedicated isolated lifecycle or equivalent verified teardown. Record adapter contract tests. Official references: https://opencode.ai/docs/cli/, https://opencode.ai/docs/build/api, https://opencode.ai/docs/permissions. A future Codex adapter may evaluate its noninteractive JSON mode: https://learn.chatgpt.com/docs/non-interactive-mode.
 
 ## 4. Example configuration (M2+)
