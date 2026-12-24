@@ -87,4 +87,27 @@ func TestPostgresIntakeIdempotency(t *testing.T) {
 	if err != nil || tasks != 1 || runs != 1 || audit != 1 {
 		t.Fatalf("task/run/audit = %d/%d/%d, err %v", tasks, runs, audit, err)
 	}
+	for _, path := range []string{"/v1/tasks/" + first.TaskID, "/v1/runs/" + first.RunID} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status query failed: %d %s", w.Code, w.Body)
+		}
+	}
+	for range 2 {
+		r := httptest.NewRequest(http.MethodPost, "/v1/runs/"+first.RunID+"/cancel", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("cancel failed: %d %s", w.Code, w.Body)
+		}
+	}
+	var cancelled int
+	if err := db.WithContext(ctx).Raw("SELECT count(*) FROM audit_events WHERE run_id=? AND event_type='CANCEL_REQUESTED'", first.RunID).
+		Row().Scan(&cancelled); err != nil || cancelled != 1 {
+		t.Fatalf("expected one cancellation event: %d, %v", cancelled, err)
+	}
 }
