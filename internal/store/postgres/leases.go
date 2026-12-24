@@ -2,24 +2,23 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/worker"
+	"gorm.io/gorm"
 )
 
-type Leases struct{ Pool *pgxpool.Pool }
+type Leases struct{ DB *gorm.DB }
 
 func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim, bool, error) {
 	var run worker.Claim
-	err := s.Pool.QueryRow(ctx, `
+	err := s.DB.WithContext(ctx).Raw(`
 		SELECT id::text, state, state_version, fence_token
-		FROM claim_run($1, $2)`, id, seconds).
+		FROM claim_run(?, ?)`, id, seconds).Row().
 		Scan(&run.ID, &run.State, &run.Version, &run.Fence)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return worker.Claim{}, false, nil
 	}
 	if err != nil {
@@ -29,9 +28,9 @@ func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim
 }
 
 func (s Leases) Renew(ctx context.Context, id string, run worker.Claim, seconds int) (bool, error) {
-	var until pgtype.Timestamptz
-	err := s.Pool.QueryRow(ctx, `SELECT renew_run_lease($1::text::uuid, $2, $3, $4)`,
-		run.ID, id, run.Fence, seconds).Scan(&until)
+	var until sql.NullTime
+	err := s.DB.WithContext(ctx).Raw(`SELECT renew_run_lease(?::text::uuid, ?, ?, ?)`,
+		run.ID, id, run.Fence, seconds).Row().Scan(&until)
 	if err != nil {
 		return false, fmt.Errorf("renew run lease: %w", err)
 	}
@@ -40,9 +39,9 @@ func (s Leases) Renew(ctx context.Context, id string, run worker.Claim, seconds 
 
 func (s Leases) Finish(ctx context.Context, id string, run worker.Claim, next string) (bool, error) {
 	var finished bool
-	err := s.Pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM finish_run_step($1::text::uuid, $2, $3, $4, $5))`,
-		run.ID, id, run.Fence, run.Version, next).Scan(&finished)
+	err := s.DB.WithContext(ctx).Raw(`
+		SELECT EXISTS (SELECT 1 FROM finish_run_step(?::text::uuid, ?, ?, ?, ?))`,
+		run.ID, id, run.Fence, run.Version, next).Row().Scan(&finished)
 	if err != nil {
 		return false, fmt.Errorf("finish run step: %w", err)
 	}

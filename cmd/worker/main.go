@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/worker"
 )
@@ -38,16 +37,12 @@ func run(ctx context.Context, id string, once bool) error {
 	if id == "" || dsn == "" {
 		return errors.New("worker requires --worker-id and DATABASE_URL")
 	}
-	config, err := pgxpool.ParseConfig(dsn)
+	db, closeDB, err := postgres.Open(ctx, dsn)
 	if err != nil {
-		return errors.New("invalid DATABASE_URL")
+		return err
 	}
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return errors.New("could not initialize PostgreSQL pool")
-	}
-	defer pool.Close()
-	w := worker.Worker{Store: postgres.Leases{Pool: pool}, ID: id, LeaseSeconds: 30, Heartbeat: 10 * time.Second}
+	defer closeDB()
+	w := worker.Worker{Store: postgres.Leases{DB: db}, ID: id, LeaseSeconds: 30, Heartbeat: 10 * time.Second}
 	for {
 		found, err := w.RunOnce(ctx, func(_ context.Context, run worker.Claim) (string, error) {
 			slog.Info("run requires human handling", "run_id", run.ID, "state", run.State)

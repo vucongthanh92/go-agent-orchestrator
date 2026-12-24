@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
@@ -21,20 +20,20 @@ func TestPostgresIntakeIdempotency(t *testing.T) {
 		t.Skip("requires a disposable migrated and seeded PostgreSQL schema")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	db, closeDB, err := postgres.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal("invalid test database configuration")
 	}
-	defer pool.Close()
+	defer closeDB()
 	var schema string
-	if err := pool.QueryRow(ctx, "SELECT current_schema()").Scan(&schema); err != nil ||
+	if err := db.WithContext(ctx).Raw("SELECT current_schema()").Row().Scan(&schema); err != nil ||
 		!strings.HasPrefix(schema, "m2_intake_check_") {
 		t.Fatal("requires a disposable m2_intake_check_* schema")
 	}
 	const project = "00000000-0000-0000-0000-000000000003"
 	const owner = "00000000-0000-0000-0000-000000000002"
 	const token = "test-token-abcdefghijklmnopqrstuvwxyz"
-	handler, err := httpapi.NewIntake(postgres.Tasks{Pool: pool}, project, owner, token)
+	handler, err := httpapi.NewIntake(postgres.Tasks{DB: db}, project, owner, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +79,11 @@ func TestPostgresIntakeIdempotency(t *testing.T) {
 		t.Fatalf("changed payload got %d, want 409", got.Code)
 	}
 	var tasks, runs, audit int
-	err = pool.QueryRow(ctx, `SELECT
+	err = db.WithContext(ctx).Raw(`SELECT
 	    (SELECT count(*) FROM tasks WHERE request_key = 'http-intake-fixture'),
-	    (SELECT count(*) FROM runs WHERE task_id = $1::text::uuid),
-	    (SELECT count(*) FROM audit_events WHERE run_id = $2::text::uuid AND event_type = 'TASK_ENQUEUED')`,
-		first.TaskID, first.RunID).Scan(&tasks, &runs, &audit)
+	    (SELECT count(*) FROM runs WHERE task_id = ?::text::uuid),
+	    (SELECT count(*) FROM audit_events WHERE run_id = ?::text::uuid AND event_type = 'TASK_ENQUEUED')`,
+		first.TaskID, first.RunID).Row().Scan(&tasks, &runs, &audit)
 	if err != nil || tasks != 1 || runs != 1 || audit != 1 {
 		t.Fatalf("task/run/audit = %d/%d/%d, err %v", tasks, runs, audit, err)
 	}
