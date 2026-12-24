@@ -4,6 +4,8 @@ This repository is a Go-based orchestration platform for AI-assisted software de
 
 ## Before coding
 
+For each task, first create a corresponding GitHub issue to track its scope and progress. Work on a dedicated branch named `issue/{id_issue}/{name_issue}`, using the issue number and a descriptive name. If issue creation is blocked, stop before making task changes and report the blocker. Link related pull requests to the issue and keep its progress current.
+
 1. Read [architecture](docs/architecture.md), [workflow](docs/workflow.md), [data model and interfaces](docs/data-model.md), [security and operations](docs/security.md), and [implementation plan](docs/implementation-plan.md).
 2. Work on the requested milestone only. Check existing files, dependencies and Git status before editing. Preserve unrelated work and the existing README; do not overwrite it with a template. Do not treat examples as production credentials or deployed components.
 3. State the intended changes and acceptance checks in the task summary. If a requirement conflicts with a safety invariant or approved scope, stop and explain. Do not invent provider endpoints; verify the installed/pinned runtime's official documentation and actual capabilities.
