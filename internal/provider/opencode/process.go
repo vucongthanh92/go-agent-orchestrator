@@ -1,0 +1,183 @@
+//go:build darwin || linux
+
+package opencode
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var ErrStopUnconfirmed = errors.New("OpenCode process group stop unconfirmed")
+
+// Event is the subset of the OpenCode 2.5.1 JSON event stream used by the adapter.
+type Event struct {
+	Type      string `json:"type"`
+	SessionID string `json:"sessionID"`
+	Part      struct {
+		Text   string   `json:"text"`
+		Reason string   `json:"reason"`
+		Cost   *float64 `json:"cost"`
+	} `json:"part"`
+	Error struct {
+		Type string `json:"type"`
+	} `json:"error"`
+}
+
+type Result struct {
+	Events    []Event
+	SessionID string
+	Stopped   bool
+}
+
+// Run supervises one standalone OpenCode command in a caller-provisioned
+// workspace. env is explicit. The caller must provide filesystem and network
+// isolation, and quarantine the workspace on ErrStopUnconfirmed.
+// onEvent, if set, must return promptly and may cancel ctx.
+func Run(ctx context.Context, binary, workspace, model, prompt string, env []string, onEvent func(Event)) (Result, error) {
+	if !filepath.IsAbs(binary) || !filepath.IsAbs(workspace) {
+		return Result{}, errors.New("OpenCode binary and workspace must be absolute paths")
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	// Even a caller without a deadline gets a finite standalone run.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	args, err := RunArgs(model, prompt)
+	if err != nil {
+		return Result{}, err
+	}
+	stream := eventStream{onEvent: onEvent}
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = workspace
+	cmd.Env = append([]string{}, env...)
+	cmd.Stdout = &stream
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = time.Second
+	if err := cmd.Start(); err != nil {
+		return Result{}, fmt.Errorf("start OpenCode: %w", err)
+	}
+	group := cmd.Process.Pid
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	var runErr error
+	select {
+	case runErr = <-done:
+		runErr = errors.Join(runErr, stopGroup(group))
+	case <-ctx.Done():
+		killErr := signalGroup(group, syscall.SIGKILL)
+		runErr = errors.Join(ctx.Err(), killErr)
+		select {
+		case <-done:
+			runErr = errors.Join(runErr, stopGroup(group))
+		case <-time.After(3 * time.Second):
+			return Result{}, errors.Join(runErr, ErrStopUnconfirmed)
+		}
+	}
+
+	result := stream.result
+	result.Stopped = !errors.Is(runErr, ErrStopUnconfirmed)
+	if ctx.Err() != nil || runErr != nil {
+		return result, errors.Join(ctx.Err(), runErr, stream.err)
+	}
+	if stream.err != nil {
+		return result, stream.err
+	}
+	if len(stream.pending) != 0 {
+		return result, errors.New("OpenCode returned an incomplete JSON line")
+	}
+	if !stream.finished {
+		return result, errors.New("OpenCode returned no successful terminal step")
+	}
+	return result, nil
+}
+
+func signalGroup(group int, sig syscall.Signal) error {
+	err := syscall.Kill(-group, sig)
+	if err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("%w: %v", ErrStopUnconfirmed, err)
+	}
+	return nil
+}
+
+func stopGroup(group int) error {
+	if err := signalGroup(group, syscall.SIGKILL); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return ErrStopUnconfirmed
+}
+
+const maxStreamBytes = 1 << 20
+
+type eventStream struct {
+	pending  []byte
+	total    int
+	result   Result
+	onEvent  func(Event)
+	err      error
+	finished bool
+}
+
+func (s *eventStream) Write(p []byte) (int, error) {
+	if s.err != nil {
+		return len(p), nil
+	}
+	s.total += len(p)
+	if s.total > maxStreamBytes {
+		s.err = errors.New("OpenCode output limit exceeded")
+		return len(p), nil
+	}
+	s.pending = append(s.pending, p...)
+	for {
+		line, rest, ok := bytes.Cut(s.pending, []byte{'\n'})
+		if !ok {
+			break
+		}
+		s.pending = rest
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var event Event
+		if err := json.Unmarshal(line, &event); err != nil || event.Type == "" || event.SessionID == "" {
+			s.err = errors.New("invalid OpenCode JSON event")
+			break
+		}
+		if s.result.SessionID != "" && s.result.SessionID != event.SessionID {
+			s.err = errors.New("OpenCode returned events from multiple sessions")
+			break
+		}
+		s.result.SessionID = event.SessionID
+		s.result.Events = append(s.result.Events, event)
+		switch event.Type {
+		case "error":
+			s.err = fmt.Errorf("OpenCode provider error: %s", event.Error.Type)
+		case "step_start":
+			s.finished = false
+		case "step_finish":
+			s.finished = strings.EqualFold(event.Part.Reason, "stop")
+		}
+		if s.onEvent != nil {
+			s.onEvent(event)
+		}
+		if s.err != nil {
+			break
+		}
+	}
+	return len(p), nil
+}
