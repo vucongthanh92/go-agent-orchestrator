@@ -1,0 +1,115 @@
+# Architecture and scope
+
+## 1. System boundary
+
+The platform is a control plane for development tasks, not an editor. It accepts a ticket, governs work by role, maintains durable evidence, and publishes an authorized change. Issue text, model responses, code, tests and tool outputs are untrusted inputs. The project owner sets scope and limits.
+
+### In scope
+
+- Ingest GitHub Issues first; manual CLI in M1, webhook/API in M4.
+- Plan, design acceptance checks, implement code, independently verify, and review.
+- Govern concurrency, usage, cancellation, retries and audit.
+- Create a draft PR using a separate publisher after verification and explicit authorization.
+- Support multiple users and projects in a centrally managed deployment (M5+).
+
+### Out of scope for MVP
+
+Jira/Slack integrations, visual dashboard, arbitrary distributed agent mesh, custom model training, automated merge, real production deployments, microservices split, Kafka, Redis and Kubernetes. Jira is a later intake adapter; don't bind domain entities to GitHub.
+
+## 2. Logical flow
+
+```mermaid
+flowchart TD
+    I[Issue / manual task] --> API[Orchestrator API]
+    O[Task owner] -->|Approve plan and acceptance checks| API
+    API --> DB[(PostgreSQL: tasks, runs, approvals, evidence)]
+    DB --> W[Scheduler / worker pool]
+    W --> R[Isolated runner per attempt]
+    R --> P[Planner: read only]
+    P --> T[Test author: creates checks]
+    T --> D[Developer: scoped changes]
+    D --> V[Independent test executor: frozen checks]
+    V --> Rev[Reviewer: read only]
+    Rev --> W
+    W -->|Verified, authorized| PUB[Scoped GitHub publisher]
+    PUB --> PR[Draft pull request]
+    PR --> CI[Required CI + human review]
+    CI --> H[Human merge]
+```
+
+The approval and state gates in workflow.md, not this diagram, define the exact sequence. Agent roles are logical permissions and instructions, not necessarily separate servers, providers or simultaneous processes. Use separate sessions and immutable evidence; independent reviewer model/provider is optional but independent authorization and test execution are mandatory.
+
+## 3. Component contracts
+
+| Component | Owns | Does not own |
+|---|---|---|
+| API / intake | authentication, input validation, task creation, approvals, query/cancel endpoints | executing arbitrary code or granting model access |
+| Workflow | state transition rules, immutable approval reference, gate decisions | interpreting unverified model claims as test evidence |
+| Scheduler / worker | queue claim, heartbeat, retries, deadline, resume/reconcile | inventing authority, doing blind external retries |
+| Quota manager | reservations, budget enforcement, usage ledger, concurrency | assuming reported costs are exact |
+| Runner | immutable base, disposable workspace, resource limits, process/session teardown | repo write tokens, approval, publication |
+| Runtime adapter | submit/poll/stream/interrupt and normalize runtime results | final task status or merge rights |
+| Test executor | independent actual command execution; capture exit, digest, duration | editable acceptance snapshot or model-declared PASS |
+| Reviewer | code/scope risk assessment using actual diff/evidence | edits or weakening checks |
+| Publisher | branch, commit and draft PR creation, reconciliation | model-driven merges, deployment or credentials export |
+| Persistence | durable state, leases, artifacts, audit | long transactions across external calls |
+
+## 4. Repository and dependency layout
+
+Target layout (introduce incrementally; M1A only needs demo command, workflow, runner/fake and fixtures):
+
+```text
+go-agent-orchestrator/
+  AGENTS.md
+  README.md
+  go.mod
+  cmd/
+    demo/
+    api/
+    worker/
+  internal/
+    task/              domain entities, IDs, validation
+    workflow/          transitions, gates, role contracts
+    scheduler/         lease/worker pool, retries
+    quota/             reservations and ledgers
+    agent/             consumer-owned runtime interfaces
+    runner/            workspace, limits, independent verifier
+    provider/opencode/ adapter (M1B+)
+    provider/fake/     deterministic fixture
+    integration/github/
+    auth/
+    store/postgres/
+    observability/
+  testdata/            synthetic repository fixtures only
+  migrations/
+  configs/             examples, no secrets
+  deployments/
+  docs/
+```
+
+Keep domain packages free of SQL/HTTP/provider imports. Implement consumer-owned interfaces in adapters. API and worker compose dependencies in cmd; store and provider are outward adapters. Reuse one go.mod; separate packages, not artificial service boundaries. Compose deploys API and worker independently from the same codebase; run a host-controlled or otherwise isolated runner service as needed without mounting a powerful container socket into an untrusted process.
+
+## 5. Deployment topology
+
+**M1A local:** one command on Mac/Linux; temporary copies of a synthetic fixture; offline fake; no DB or Docker required.
+
+**M1B local opt-in:** isolated disposable runner with pinned OpenCode; verify actual termination and process/session ownership; no GitHub publishing. Requires approved provider access and a small budget; use fixtures only.
+
+**M2-M5 local:** Docker Compose for API, worker, PostgreSQL. Runner lifecycle is controlled by trusted host/runner manager. Do not expose raw Docker sockets or elevated capabilities to code being executed. PostgreSQL volume persists tasks; store private evidence with explicit retention.
+
+**M6 small team:** API behind HTTPS reverse proxy, authentication, private PostgreSQL and worker network. One modest VM (e.g. EC2) is a starting option, with backups, resource caps and measured capacity. For stronger isolation use separate short-lived VMs/containers on a runner host rather than executing untrusted repo code alongside secrets. No commitment to purchase infrastructure. Workers scale horizontally based on measured queue wait, throughput and cost. Move data to managed DB or separate worker hosts when load/reliability requires.
+
+## 6. Decision records
+
+| Decision | Reason | Revisit when |
+|---|---|---|
+| Modular monolith, multiple binaries | Shared code and simple iteration; separate scaling without distributed transaction overhead | Independent ownership/SLAs or isolation require extraction |
+| PostgreSQL-backed queue | Durable tasks plus atomic transitions; one infrastructure dependency | Measured contention, event fan-out, backlog or independent consumers require broker |
+| Local-first synthetic demo | Fast, cheap, reproducible and safe | Policy is proven; owner approves actual runtime |
+| Provider adapter | Runtime API changes independent of business policy | Need another provider or portability |
+| Human-owned frozen checks and manual merge | Prevent self-grading and unauthorized publication | Never remove invariant merely for speed |
+| Centralized config for team | Admin controls system, TL controls project, member controls allowed preferences | Multi-tenant deployment requires stronger tenant boundaries |
+
+## 7. Success metrics
+
+Measure task duration, queue wait, stage durations, actual verified pass rate, repair attempts, termination uncertainty, human interventions, reviewer findings and cost (or unknown cost). Do not invent SLA or cost savings prior to measurement. Demo success is reproducibility and trustworthy evidence, not benchmark performance.

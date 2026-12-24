@@ -1,0 +1,25 @@
+# Agent instructions for go-agent-orchestrator
+
+This repository is a Go-based orchestration platform for AI-assisted software development. The orchestrator owns task scheduling, verification, authorization and publication; external coding runtimes execute narrowly scoped jobs.
+
+## Before coding
+
+1. Read [architecture](docs/architecture.md), [workflow](docs/workflow.md), [data model and interfaces](docs/data-model.md), [security and operations](docs/security.md), and [implementation plan](docs/implementation-plan.md).
+2. Work on the requested milestone only. Check existing files, dependencies and Git status before editing. Preserve unrelated work and the existing README; do not overwrite it with a template. Do not treat examples as production credentials or deployed components.
+3. State the intended changes and acceptance checks in the task summary. If a requirement conflicts with a safety invariant or approved scope, stop and explain. Do not invent provider endpoints; verify the installed/pinned runtime's official documentation and actual capabilities.
+4. The first task is M1A (offline demo), not the entire roadmap. M1B requires separate approval for live runtime use, including billing and credentials.
+
+## Engineering conventions
+
+- One Go module (`github.com/vucongthanh92/go-agent-orchestrator`); modular monolith, separately deployed API and worker binaries in later milestones. Use standard library first; add focused dependencies only with a documented reason.
+- Pass context across I/O boundaries, apply deadlines, return explicit errors, and keep dependencies behind small interfaces. Avoid global mutable state. Keep interfaces at consumers, package dependencies acyclic, and business rules independent of HTTP/database/runtime implementations.
+- Use table-driven tests, deterministic fixtures, injected clocks/IDs as appropriate, and structured logs. Unit tests must not require internet, real credentials or LLM calls. Make integration tests opt-in and documented.
+- Format with gofmt; run `go test ./... -count=1`, `go test -race ./... -count=1`, and `go vet ./...` when Go is available. Report exact commands, results and any unavailable checks; never claim success from an agent assertion or an omitted command.
+- Do not silently relax approved acceptance checks, skip failing tests, or edit their immutable snapshot. Test against base and candidate when proving a regression. A reviewer must not edit candidate code in its review role.
+- Never place production tokens, real user data, prompts containing secrets or credentials in source or logs; use synthetic fixtures and example configuration. Do not give a runner broad repository write permission or production access.
+- No external pushes, PR creation, merge, deployment, paid calls or account configuration until explicitly authorized. Keep work on a dedicated branch/worktree when available. Never merge the orchestrator's own output automatically.
+- If a runtime cannot be confirmed stopped after cancellation, quarantine the workspace and mark NEEDS_HUMAN, not success. Do not blindly retry ambiguous side effects.
+
+## Definition of done
+
+Deliver a small, reviewable diff; validate the entry point; record check evidence and outstanding risks; update affected docs. Required human approval belongs to the designated task owner. Only a verified candidate may become READY_FOR_PR, and publication/merge remain separate actions. Do not go on to later milestones without explicit direction.
