@@ -78,6 +78,9 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 	if status, ok := store.(StatusStore); ok {
 		registerStatus(mux, status, project, owner, token)
 	}
+	if approvals, ok := store.(ApprovalStore); ok {
+		registerApprovals(mux, approvals, project, owner, token)
+	}
 	return mux, nil
 }
 

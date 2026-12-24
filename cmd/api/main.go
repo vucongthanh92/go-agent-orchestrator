@@ -34,10 +34,15 @@ func run(ctx context.Context) error {
 		return errors.New("invalid PostgreSQL configuration")
 	}
 	defer closeDB()
-	handler, err := httpapi.NewIntake(postgres.Tasks{DB: db},
-		os.Getenv("API_PROJECT_ID"), os.Getenv("API_OWNER_ID"), os.Getenv("API_TOKEN"))
-	if err != nil {
-		return err
+	var handler http.Handler
+	if os.Getenv("API_AUTH_MODE") == "team" {
+		handler = httpapi.NewTeam(db)
+	} else {
+		handler, err = httpapi.NewIntake(postgres.Tasks{DB: db},
+			os.Getenv("API_PROJECT_ID"), os.Getenv("API_OWNER_ID"), os.Getenv("API_TOKEN"))
+		if err != nil {
+			return err
+		}
 	}
 	server := &http.Server{
 		Addr: "127.0.0.1:8080", Handler: handler,
