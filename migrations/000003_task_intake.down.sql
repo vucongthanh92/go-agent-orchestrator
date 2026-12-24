@@ -1,0 +1,3 @@
+BEGIN;
+DROP TABLE task_intake;
+COMMIT;
