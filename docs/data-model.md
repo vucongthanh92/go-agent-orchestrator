@@ -2,7 +2,12 @@
 
 ## 1. Persistence plan (M2+)
 
-PostgreSQL is the authoritative durable store; M1A uses deterministic in-memory records with identical domain terminology. Schema below is a design contract, not a deployed migration. Use UTC timestamptz, UUID or ULID identifiers (choose one consistently), foreign keys, tenant/project scoping, and nullable values for genuinely unknown data.
+PostgreSQL is the authoritative durable store; M1A uses a deterministic offline fixture. The first [M2 migration](../migrations/000001_orchestration.up.sql) establishes the core orchestration tables with UUID identifiers and `timestamptz` timestamps. The table map below also describes later additions. Task intake, transactional claiming and fencing, approval and audit write paths, and the API and worker are subsequent M2 work.
+
+Apply the migration to a disposable PostgreSQL database with
+`psql -X -v ON_ERROR_STOP=1 -f migrations/000001_orchestration.up.sql`.
+Use the matching down migration only for testing or an explicitly authorized
+rollback. It drops all tables and data created by this migration.
 
 | Table | Key fields and purpose |
 |---|---|
@@ -27,6 +32,26 @@ PostgreSQL is the authoritative durable store; M1A uses deterministic in-memory 
 Run state and lease are separate. Use a unique source request key for issuance (e.g. project + issue ID + immutable revision + authorized trigger identity), webhook delivery dedup for transport, and unique(run_id,stage,attempt)/unique(operation_key) for execution. A deliberately authorized rerun can create a new run with explicit idempotency key; webhook redelivery must not duplicate it. Index runs(state,next_run_at,queued_at), runs(project_id,state), steps(run_id,stage,attempt), artifacts(run_id), audit_events(org_id,created_at), and usage by org/user/run. Use checks for valid states and nonnegative limits. Avoid FK cycles when inserting artifact metadata. Keep policy revisions and approvals immutable.
 
 ### Claim / recovery semantics
+
+Migration `000002_run_leases` adds `claim_run(worker, lease_seconds)`,
+`renew_run_lease(run, worker, fence, lease_seconds)` and
+`finish_run_step(run, worker, fence, state_version, next_state)`.
+Use short transactions at PostgreSQL's default Read Committed isolation.
+A claim returns no row when nothing is eligible. A rejected renewal returns
+NULL, and a rejected finish returns no row. Workers must stop using the run
+when either occurs. Finish releases the project slot only after the caller
+has verified that its runtime stopped. Expiry alone keeps the slot reserved.
+The current finish operation covers planning and implementation transitions.
+The worker runtime and reconciliation path still need to adopt this contract.
+
+For integration testing against a disposable database, apply migrations
+`000001` and `000002` in order and load `migrations/tests/run_leases_seed.sql`.
+Call `claim_run('worker-a', 300)` and `claim_run('worker-b', 300)` in separate
+transactions, keeping the first transaction open while the second claims.
+Exactly one should return a row. Commit both transactions and run
+`migrations/tests/run_leases_assert.sql` with `psql -v ON_ERROR_STOP=1`.
+The assertions cover renewal, expired leases, release after reconciliation,
+stale state versions and fence tokens, and audit events.
 
 In a short transaction select eligible queued/runnable rows with FOR UPDATE SKIP LOCKED; atomically claim, assign worker, increment fence token and set lease. Reserve quota/concurrency under appropriate lock or unique reservation before dispatch. Commit before external runtime calls. Heartbeat via conditional update on run ID + fence token. State changes require current state_version and matching fence, preventing stale worker commits. Expired lease triggers reconciliation of persisted runtime/session/runner and publication operations; a fence alone cannot terminate external code. Do not permit a replacement run in the same workspace or duplicate external submission until old execution is confirmed stopped/reconciled. Restrict publication to trusted publisher with operation-key fencing and reconcile actual GitHub head/PR.
 
