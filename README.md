@@ -22,3 +22,24 @@ the compiled binary directly.
 The demo runs only the built-in fixture from temporary directories. Its
 synchronous fake runner and deterministic reviewer exercise workflow policy.
 These results do not establish sandbox containment or live OpenCode cancellation.
+
+## M2 PostgreSQL worker
+
+Apply migrations 000001 and 000002 to a disposable PostgreSQL schema. Set
+`DATABASE_URL` in the environment and point its `search_path` at that schema.
+
+```sh
+go run ./cmd/worker --worker-id local-worker --handoff-only --once
+```
+
+The worker claims one eligible run and uses its lease and fencing token for
+database updates. The explicit handoff mode sends claimed runs to
+`NEEDS_HUMAN` until the planner is available. Omit `--once` to poll continuously
+in handoff mode. Lease loss cancels the active step. A run with an expired
+lease stays reserved for reconciliation.
+
+To run the PostgreSQL integration test, seed a fresh
+`m2_go_worker_check_*` schema with `migrations/tests/run_leases_seed.sql`
+after applying both migrations. Set `WORKER_TEST_DATABASE_URL` to that schema
+and run `go test ./internal/store/postgres -run TestWorkerPostgresLifecycle -count=1`.
+The test consumes the two seeded runs and deliberately expires the second lease.
