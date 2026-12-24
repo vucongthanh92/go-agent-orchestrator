@@ -3,16 +3,16 @@ package postgres
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
+	"gorm.io/gorm"
 )
 
-type Tasks struct{ Pool *pgxpool.Pool }
+type Tasks struct{ DB *gorm.DB }
 
 func (s Tasks) Create(ctx context.Context, project, owner, key string, input task.Intake) (task.Receipt, error) {
 	payload, err := json.Marshal(input)
@@ -20,59 +20,59 @@ func (s Tasks) Create(ctx context.Context, project, owner, key string, input tas
 		return task.Receipt{}, err
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(payload))
-	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return task.Receipt{}, err
+	tx := s.DB.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if tx.Error != nil {
+		return task.Receipt{}, tx.Error
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 
 	var receipt task.Receipt
-	err = tx.QueryRow(ctx, `
+	err = tx.Raw(`
 		WITH identity AS (SELECT gen_random_uuid() AS id)
 		INSERT INTO tasks (id, project_id, owner_id, source, request_key,
 		    request_digest, source_revision, issue_snapshot_ref)
-		SELECT identity.id, p.id, $2::text::uuid, 'manual', $3, $4, $4,
+		SELECT identity.id, p.id, ?::text::uuid, 'manual', ?, ?, ?,
 		    'task_intake:' || identity.id::text
 		FROM projects p CROSS JOIN identity
-		WHERE p.id = $1::text::uuid AND p.enabled
+		WHERE p.id = ?::text::uuid AND p.enabled
 		ON CONFLICT (project_id, owner_id, source, request_key) DO NOTHING
-		RETURNING id::text`, project, owner, key, digest).Scan(&receipt.TaskID)
+		RETURNING id::text`, owner, key, digest, digest, project).Row().Scan(&receipt.TaskID)
 	switch {
 	case err == nil:
-		err = tx.QueryRow(ctx, `
+		err = tx.Raw(`
 			INSERT INTO runs (id, task_id, project_id, policy_version_id, base_sha)
-			SELECT gen_random_uuid(), $1::text::uuid, p.project_id, p.id, $3
-			FROM policy_versions p WHERE p.project_id = $2::text::uuid
+			SELECT gen_random_uuid(), ?::text::uuid, p.project_id, p.id, ?
+			FROM policy_versions p WHERE p.project_id = ?::text::uuid
 			ORDER BY p.revision DESC LIMIT 1
-			RETURNING id::text, state`, receipt.TaskID, project, input.BaseSHA).
+			RETURNING id::text, state`, receipt.TaskID, input.BaseSHA, project).Row().
 			Scan(&receipt.RunID, &receipt.State)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return task.Receipt{}, task.ErrProjectUnavailable
 		}
 		if err != nil {
 			return task.Receipt{}, err
 		}
-		if _, err = tx.Exec(ctx, `
+		if err = tx.Exec(`
 			INSERT INTO task_intake (task_id, initial_run_id, request_payload)
-			VALUES ($1::text::uuid, $2::text::uuid, $3::jsonb)`, receipt.TaskID, receipt.RunID, payload); err != nil {
+			VALUES (?::text::uuid, ?::text::uuid, ?::jsonb)`, receipt.TaskID, receipt.RunID, payload).Error; err != nil {
 			return task.Receipt{}, err
 		}
-		if _, err = tx.Exec(ctx, `
+		if err = tx.Exec(`
 			INSERT INTO audit_events (id, run_id, actor_type, actor_id, event_type, state_version)
-			VALUES (gen_random_uuid(), $1::text::uuid, 'user', $2, 'TASK_ENQUEUED', 0)`, receipt.RunID, owner); err != nil {
+			VALUES (gen_random_uuid(), ?::text::uuid, 'user', ?, 'TASK_ENQUEUED', 0)`, receipt.RunID, owner).Error; err != nil {
 			return task.Receipt{}, err
 		}
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, sql.ErrNoRows):
 		// Read Committed gives this second statement a fresh snapshot after
 		// ON CONFLICT waits for a competing transaction to finish.
 		var savedDigest string
-		err = tx.QueryRow(ctx, `
+		err = tx.Raw(`
 			SELECT t.id::text, i.initial_run_id::text, t.request_digest
 			FROM tasks t JOIN task_intake i ON i.task_id = t.id
-			WHERE t.project_id = $1::text::uuid AND t.owner_id = $2::text::uuid
-			    AND t.source = 'manual' AND t.request_key = $3`, project, owner, key).
+			WHERE t.project_id = ?::text::uuid AND t.owner_id = ?::text::uuid
+			    AND t.source = 'manual' AND t.request_key = ?`, project, owner, key).Row().
 			Scan(&receipt.TaskID, &receipt.RunID, &savedDigest)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return task.Receipt{}, task.ErrProjectUnavailable
 		}
 		if err != nil {
@@ -85,7 +85,7 @@ func (s Tasks) Create(ctx context.Context, project, owner, key string, input tas
 	default:
 		return task.Receipt{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit().Error; err != nil {
 		return task.Receipt{}, err
 	}
 	return receipt, nil

@@ -2,6 +2,12 @@
 
 ## 1. Persistence plan (M2+)
 
+The Go API and worker use GORM 2 with its PostgreSQL driver. Use GORM
+queries and models for ordinary CRUD. Keep SQL explicit for queue claims,
+lease checks, fencing, and idempotent intake, where transaction boundaries
+and database constraints determine correctness. Versioned SQL migrations
+own the schema.
+
 PostgreSQL is the authoritative durable store; M1A uses a deterministic offline fixture. The first [M2 migration](../migrations/000001_orchestration.up.sql) establishes the core orchestration tables with UUID identifiers and `timestamptz` timestamps. The table map below also describes later additions. Task intake, transactional claiming and fencing, approval and audit write paths, and the API and worker are subsequent M2 work.
 
 Apply the migration to a disposable PostgreSQL database with

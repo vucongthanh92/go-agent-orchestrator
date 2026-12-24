@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 )
@@ -30,12 +29,12 @@ func run(ctx context.Context) error {
 	if dsn == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	db, closeDB, err := postgres.Open(ctx, dsn)
 	if err != nil {
 		return errors.New("invalid PostgreSQL configuration")
 	}
-	defer pool.Close()
-	handler, err := httpapi.NewIntake(postgres.Tasks{Pool: pool},
+	defer closeDB()
+	handler, err := httpapi.NewIntake(postgres.Tasks{DB: db},
 		os.Getenv("API_PROJECT_ID"), os.Getenv("API_OWNER_ID"), os.Getenv("API_TOKEN"))
 	if err != nil {
 		return err
