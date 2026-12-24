@@ -39,6 +39,30 @@ flowchart TD
 
 The approval and state gates in workflow.md, not this diagram, define the exact sequence. Agent roles are logical permissions and instructions, not necessarily separate servers, providers or simultaneous processes. Use separate sessions and immutable evidence; independent reviewer model/provider is optional but independent authorization and test execution are mandatory.
 
+### Agent profiles and scheduling priority
+
+The initial OpenCode setup has two named profiles. An agent's ID is stable
+across model changes, and its display name is used in reports.
+
+| Profile ID | Display name | Mode | Default priority |
+| --- | --- | --- | ---: |
+| `codex-primary` | Codex Primary | `primary` | 100 |
+| `gemini-assistant` | Gemini Assistant | `subagent` | 50 |
+
+Codex Primary is the default entry point for agent work. Gemini Assistant
+handles explicitly delegated, bounded work and returns its result to the parent
+session. The workflow assigns roles such as planner, developer, and reviewer
+separately from these profiles. Delegation must respect the assigned role,
+workspace scope, and budget. The orchestrator still owns all workflow
+transitions, approval gates, and verification decisions.
+
+When an agent-job queue is introduced, pick the highest numerical priority
+among eligible jobs and use FIFO for ties. A delegated job required by a
+waiting parent inherits the parent's effective priority until it returns,
+while existing concurrency and quota limits still apply. Priority applies
+at dispatch and does not preempt work already running. Profile mode and
+priority do not grant tool, approval, or publication permissions.
+
 ## 3. Component contracts
 
 | Component | Owns | Does not own |

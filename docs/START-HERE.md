@@ -29,7 +29,10 @@ Turn a well-scoped software ticket into an independently verified candidate chan
 
 Review the specification, copy the files into the new repository (preserving its README), and start a separate coding task with the **M1A kickoff prompt** at the end of the implementation plan. Review its changes and evidence before authorizing M1B. A cloud coding environment and GitHub write access must be configured separately if you want Codex to publish; local Codex can work from a checkout. All code development and publication remain subject to the owner's instructions.
 
-## First demo (target, not implemented)
+## First demo (M1A)
+
+See the [README](../README.md#m1a-offline-demo) for the Go version, commands,
+and expected exit codes.
 
 1. Run one command with a synthetic fixture and fake runtime; the acceptance test must fail for the known broken base.
 2. Approve the frozen test and planned change; the fake applies a controlled patch to a candidate workspace.
