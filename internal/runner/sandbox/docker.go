@@ -244,8 +244,37 @@ func (m *Manager) stop(ctx context.Context, j journal) (bool, error) {
 // Run never re-submits an existing job ID. Exported data is captured as an
 // immutable archive, then withheld until the entire container is stopped.
 func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error) {
-	result = Result{JobID: job.ID, Stopped: true}
-	if !idPattern.MatchString(job.ID) || len(job.Argv) == 0 || len(job.Argv) > 128 || !strings.HasPrefix(job.Argv[0], "/") {
+	result = Result{JobID: job.ID}
+	if !idPattern.MatchString(job.ID) {
+		return result, errors.New("invalid sandbox job identity")
+	}
+	// Reserve identity before any validation/preflight can return a known-stop
+	// result. Only the winner of this atomic claim can prove no job was submitted.
+	dir := filepath.Join(m.root, job.ID)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		if os.IsExist(err) {
+			result.Reason = "RECONCILIATION_REQUIRED"
+			return result, ErrAlreadySubmitted
+		}
+		return result, err
+	}
+	unlock, err := m.lock(job.ID)
+	if err != nil {
+		return result, err
+	}
+	defer unlock()
+	result.Stopped = true // this new, exclusively owned attempt has no workload
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return result, err
+	}
+	j := journal{JobID: job.ID, Owner: hex.EncodeToString(nonce), Status: "RESERVED"}
+	if err := m.save(j); err != nil {
+		return result, err
+	}
+	createAttempted := false
+	defer func() { m.finalize(ctx, &j, createAttempted, &result, &runErr) }()
+	if len(job.Argv) == 0 || len(job.Argv) > 128 || !strings.HasPrefix(job.Argv[0], "/") {
 		return result, errors.New("invalid sandbox job")
 	}
 	total := 0
@@ -291,66 +320,12 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 			return result, errors.New("sandbox image contains unexpected environment")
 		}
 	}
-	dir := filepath.Join(m.root, job.ID)
-	if err := os.Mkdir(dir, 0700); err != nil {
-		if os.IsExist(err) {
-			result.Stopped = false
-			result.Reason = "RECONCILIATION_REQUIRED"
-			return result, ErrAlreadySubmitted
-		}
-		return result, err
-	}
-	unlock, err := m.lock(job.ID)
-	if err != nil {
-		return result, err
-	}
-	defer unlock()
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return result, err
-	}
-	j := journal{JobID: job.ID, Owner: hex.EncodeToString(nonce), Status: "PROVISIONING"}
+	j.Status = "PROVISIONING"
 	if err := m.save(j); err != nil {
 		return result, err
 	}
+	createAttempted = true
 	result.Stopped = false
-	defer func() {
-		stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer stopCancel()
-		stopped, err := m.stop(stopCtx, j)
-		result.Stopped = stopped
-		if !stopped {
-			result.Quarantined = true
-			result.Files = nil
-			result.Reason = "TERMINATION_UNCONFIRMED"
-			j.Status = "QUARANTINED"
-			runErr = errors.Join(runErr, ErrStopUnconfirmed)
-		} else if err != nil {
-			result.Files = nil
-			result.Reason = "RESOURCE_CLEANUP_PENDING"
-			j.Status = "CLEANUP_PENDING"
-			runErr = errors.Join(runErr, err)
-		} else {
-			j.Status = "REMOVED"
-		}
-		if result.Reason == "" && runErr != nil {
-			result.Reason = "EXECUTION_FAILED"
-			if errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded) {
-				result.Reason = "INTERRUPTED"
-			}
-			if errors.Is(runErr, ErrOutputLimit) {
-				result.Reason = "OUTPUT_LIMIT"
-			}
-		}
-		j.Reason = result.Reason
-		if err := m.save(j); err != nil {
-			result.Files = nil
-			runErr = errors.Join(runErr, err)
-		}
-		if runErr != nil {
-			result.Files = nil
-		}
-	}()
 	l := m.limits
 	args := []string{"create", "--pull=never", "--name", "gao-" + job.ID, "--label", ownerLabel + "=" + j.Owner, "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--ipc", "private", "--cgroupns", "private", "--user", "10001:10001", "--init", "--no-healthcheck", "--log-driver", "none", "--cpus", strconv.Itoa(l.CPUs), "--memory", strconv.FormatInt(l.MemoryBytes, 10), "--memory-swap", strconv.FormatInt(l.MemoryBytes, 10), "--pids-limit", strconv.Itoa(l.PIDs), "--shm-size", "1m", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777", "--tmpfs", fmt.Sprintf("/workspace:rw,nosuid,nodev,size=%d,uid=10001,gid=10001,mode=0700", l.WorkspaceBytes), "--tmpfs", fmt.Sprintf("/base:rw,noexec,nosuid,nodev,size=%d,mode=0700", l.WorkspaceBytes), "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "HOME=/tmp", "--env", "TMPDIR=/tmp", "--workdir", "/workspace", "--entrypoint", "/bin/sleep", m.image, "2147483647"}
 	out, err = m.call(ctx, nil, 64<<10, nil, args...)
@@ -406,6 +381,42 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 	return result, err
 }
 
+func (m *Manager) finalize(ctx context.Context, j *journal, createAttempted bool, result *Result, runErr *error) {
+	j.Status = "REMOVED"
+	if createAttempted {
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		stopped, err := m.stop(stopCtx, *j)
+		result.Stopped = stopped
+		if !stopped {
+			result.Quarantined = true
+			result.Reason = "TERMINATION_UNCONFIRMED"
+			j.Status = "QUARANTINED"
+			*runErr = errors.Join(*runErr, ErrStopUnconfirmed)
+		} else if err != nil {
+			result.Reason = "RESOURCE_CLEANUP_PENDING"
+			j.Status = "CLEANUP_PENDING"
+			*runErr = errors.Join(*runErr, err)
+		}
+	}
+	if result.Reason == "" && *runErr != nil {
+		result.Reason = "EXECUTION_FAILED"
+		if errors.Is(*runErr, context.Canceled) || errors.Is(*runErr, context.DeadlineExceeded) {
+			result.Reason = "INTERRUPTED"
+		}
+		if errors.Is(*runErr, ErrOutputLimit) {
+			result.Reason = "OUTPUT_LIMIT"
+		}
+	}
+	j.Reason = result.Reason
+	if err := m.save(*j); err != nil {
+		*runErr = errors.Join(*runErr, err)
+	}
+	if *runErr != nil {
+		result.Files = nil
+	}
+}
+
 // Reconcile never executes a job again. An unavailable engine or mismatched
 // resource identity preserves quarantine; an active lifecycle lock is respected.
 func (m *Manager) Reconcile(ctx context.Context, id string) (Result, error) {
@@ -428,6 +439,12 @@ func (m *Manager) Reconcile(ctx context.Context, id string) (Result, error) {
 		return result, ErrStopUnconfirmed
 	}
 	result.ContainerID = j.ContainerID
+	if j.Status == "RESERVED" && j.ContainerID == "" {
+		// Creation intent must be durably recorded before any engine submission.
+		j.Status = "REMOVED"
+		result.Stopped = true
+		return result, m.save(j)
+	}
 	if j.Status == "REMOVED" {
 		result.Stopped = true
 		result.Reason = j.Reason

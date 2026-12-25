@@ -62,7 +62,9 @@ environment. An image update is not permission to reset user data or repeat DDL.
    against the installed CLI contract; do not copy host auth/HOME or inject
    general DB/GitHub secrets into the runner to get it working.
 3. M6 local appliance packaging and operational acceptance.
-4. Local web UI, which may follow packaging once the API flow is stable.
+4. Local web UI: wait for the owner's UI documents before implementation.
+   Existing Orca research is reference only and does not authorize scaffolding
+   the frontend or finalizing its requirements.
 
 ## Orca research for the later UI
 

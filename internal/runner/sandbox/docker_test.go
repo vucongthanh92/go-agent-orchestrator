@@ -114,3 +114,82 @@ func TestLifecycleLockAndKernelLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestExistingJobCannotClaimStoppedDuringPreflightFailure(t *testing.T) {
+	for _, scenario := range []string{"cancelled context", "invalid argv", "unsafe input", "engine unavailable"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, err := New(filepath.Join(t.TempDir(), "journal"), "/bin/false", "sha256:"+strings.Repeat("a", 64), DefaultLimits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			const id = "existing-live-job"
+			if err := os.Mkdir(filepath.Join(m.root, id), 0700); err != nil {
+				t.Fatal(err)
+			}
+			j := journal{JobID: id, Owner: strings.Repeat("c", 32), ContainerID: strings.Repeat("b", 64), Status: "RUNNING"}
+			if err := m.save(j); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(m.root, id, "state.json")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			m.call = func(context.Context, []byte, int, func([]byte), ...string) ([]byte, error) {
+				calls++
+				return nil, errors.New("engine unavailable")
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			job := Job{ID: id, Argv: []string{"/bin/true"}}
+			switch scenario {
+			case "cancelled context":
+				cancel()
+			case "invalid argv":
+				job.Argv = nil
+			case "unsafe input":
+				job.Files = map[string][]byte{"../escape": []byte("fixture")}
+			}
+			result, err := m.Run(ctx, job)
+			if !errors.Is(err, ErrAlreadySubmitted) || result.Stopped || result.Files != nil || calls != 0 {
+				t.Fatalf("existing workload falsely reconciled: stopped=%t calls=%d err=%v", result.Stopped, calls, err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(after) != string(before) {
+				t.Fatal("existing lifecycle journal was modified", err)
+			}
+		})
+	}
+}
+
+func TestRecoveryDistinguishesReservationFromCreationIntent(t *testing.T) {
+	for _, status := range []string{"RESERVED", "PROVISIONING"} {
+		t.Run(status, func(t *testing.T) {
+			m, err := New(filepath.Join(t.TempDir(), "journal"), "/bin/false", "sha256:"+strings.Repeat("a", 64), DefaultLimits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			const id = "crashed-attempt"
+			if err := os.Mkdir(filepath.Join(m.root, id), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.save(journal{JobID: id, Owner: strings.Repeat("c", 32), Status: status}); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			m.call = func(context.Context, []byte, int, func([]byte), ...string) ([]byte, error) {
+				calls++
+				return nil, errors.New("offline engine")
+			}
+			result, err := m.Reconcile(t.Context(), id)
+			if status == "RESERVED" {
+				if err != nil || !result.Stopped || result.Quarantined || calls != 0 {
+					t.Fatalf("unsubmitted reservation not recovered %+v calls=%d err=%v", result, calls, err)
+				}
+			} else if !errors.Is(err, ErrStopUnconfirmed) || result.Stopped || !result.Quarantined || calls != 1 {
+				t.Fatalf("ambiguous creation falsely confirmed %+v calls=%d err=%v", result, calls, err)
+			}
+		})
+	}
+}

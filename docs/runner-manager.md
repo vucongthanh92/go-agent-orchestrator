@@ -32,6 +32,11 @@ DB, GitHub credential or Docker socket passed into the workload.
   Journal writes are synced; OS lifecycle locks prevent concurrent recovery.
   Never submit the same job ID again, even after successful cleanup. Reconcile
   an ambiguous operation; an explicitly authorized new attempt needs a new ID.
+- Claim the attempt ID atomically before validation/preflight. Existing IDs
+  always require reconciliation, even with a cancelled context, malformed
+  input or unavailable engine; those errors cannot confirm an older runtime's
+  termination. A durable RESERVED journal records that no create was submitted;
+  PROVISIONING is synced before the engine create command.
 - On unconfirmed stop, retain journal/resource references, discard exported
   candidate data and report `TERMINATION_UNCONFIRMED`. PostgreSQL worker
   quarantine immediately sets NEEDS_HUMAN, increments the fence, and retains
@@ -116,3 +121,6 @@ copying the host's HOME/auth directory into this runner.
   test schemas; application migration count remained eleven.
 - CI configuration now includes the Docker scenarios, but no CI result for
   this branch is claimed before an owner-authorized push/PR.
+- Pre-publication review found a duplicate-ID/preflight false-stop regression.
+  The same four-case regression test failed on the original candidate and
+  passed after the identity reservation fix, without changing the test.

@@ -87,10 +87,10 @@ machine, managing multiple projects and organizations. See [local-first design](
   restart, tested backup/restore, migration replay, worker/runner reconciliation,
   resource/timeout controls, health and clear local failure reports. No runaway
   schema creation or automatic merge.
-- Web UI can follow runner/OpenCode integration. Research `stablyai/orca` for
+- Web UI implementation waits for the owner's UI documents. Research `stablyai/orca` for
   project/workspace navigation, task attention and review; adapt to the Go API
-  rather than copying its Electron integration. No UI implementation is required
-  for the RunnerManager prerequisite.
+  rather than copying its Electron integration. Do not scaffold a frontend as
+  part of the RunnerManager prerequisite or treat that study as the final UI spec.
 - Cloud hosting, managed DB, remote multi-user operation, Jira/Slack and larger
   infrastructure become optional later work with separate owner approval.
 
