@@ -8,15 +8,17 @@ GitHub credentials are used only by the separate trusted publisher.
 
 ## Database and credentials
 
-Use Go from `go.mod` and a disposable PostgreSQL schema. Local Compose starts
+Use Go from `go.mod` and the application schema `agent_orchestrator`. Local Compose starts
 only the database (`docker compose -f deployments/compose.yaml up -d`), on
 loopback port 55432, with example development credentials and a persistent
 volume. Existing PostgreSQL can also be used with a new schema; do not reset
-an existing database. Apply every `migrations/*.up.sql` in ascending filename
-order. Do not load `run_leases_seed.sql` for manual use; it is a test fixture.
-Down migrations are destructive and are not part of startup.
+an existing database. Run `DATABASE_URL='<your local URL>' go run ./cmd/migrate`.
+The command creates the application schema and applies each version only once,
+with checksums and a transaction lock. Do not load `run_leases_seed.sql` for
+manual use; it is a test fixture. Down migrations are destructive and are not
+part of startup. See [database operations](database.md).
 
-Set `DATABASE_URL` to the database with `search_path` selecting your schema.
+Set `DATABASE_URL` to the database; the default search path is `agent_orchestrator`.
 Run the trusted bootstrap locally, with a verified identity subject:
 
 ```sh
@@ -180,12 +182,14 @@ TEST_PG_CONTAINER='<your existing PostgreSQL container ID>' \
   ./scripts/test-postgres.sh
 ```
 
-The script creates new prefixed schemas, applies every migration, seeds only
-synthetic data and runs eleven race-enabled integration cases. Existing schemas
-are preserved. Default GitHub calls are fake, including a deliberately lost
+The script creates isolated `agent_orchestrator_test_*` schemas, seeds only
+synthetic data and runs twelve race-enabled integration cases, including
+concurrent/repeated tracked migration. Each owned test schema is dropped on
+completion or handled failure/interruption. The application and unrelated
+schemas are preserved. Default GitHub calls are fake, including a deliberately lost
 PR-create response. A live publication test is separately opt-in:
 `FULLFLOW_GITHUB_REPO=owner/repo` with `TestDurableFullFlow` and a fresh
-`m5_fullflow_check_*` schema, only after repository authorization. It creates
+`agent_orchestrator_test_fullflow_*` schema, only after repository authorization. It creates
 a real draft PR and branch; this is not part of CI or ordinary unit tests.
 
 CI runs Go tests/race/vet and the PostgreSQL suite against PostgreSQL 19.0.

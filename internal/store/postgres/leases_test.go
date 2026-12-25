@@ -25,8 +25,8 @@ func TestWorkerPostgresLifecycle(t *testing.T) {
 	defer closeDB()
 	var schema string
 	if err := db.WithContext(ctx).Raw("SELECT current_schema()").Row().Scan(&schema); err != nil ||
-		!strings.HasPrefix(schema, "m2_go_worker_check_") {
-		t.Fatal("integration test requires a disposable m2_go_worker_check_* schema")
+		!strings.HasPrefix(schema, "agent_orchestrator_test_worker_") {
+		t.Fatal("integration test requires a disposable agent_orchestrator_test_worker_* schema")
 	}
 	store := Leases{DB: db}
 	w := worker.Worker{Store: store, ID: "worker-integration", LeaseSeconds: 3, Heartbeat: 250 * time.Millisecond}

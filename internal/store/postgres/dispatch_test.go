@@ -14,7 +14,7 @@ import (
 func TestDispatchConcurrencyLimits(t *testing.T) {
 	dsn := os.Getenv("DISPATCH_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires m5_dispatch_check_* schema")
+		t.Skip("requires agent_orchestrator_test_dispatch_* schema")
 	}
 	ctx := t.Context()
 	db, closeDB, err := Open(ctx, dsn)
@@ -23,7 +23,7 @@ func TestDispatchConcurrencyLimits(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m5_dispatch_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_dispatch_") {
 		t.Fatal("unexpected schema")
 	}
 	if err := db.Exec("UPDATE runs SET state='NEEDS_HUMAN'").Error; err != nil {

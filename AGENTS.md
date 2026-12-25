@@ -4,10 +4,12 @@ This repository is a Go-based orchestration platform for AI-assisted software de
 
 ## Before coding
 
-The owner authorized completing the remaining M2 through M5 work in PR #24.
-Issue #25 tracks that combined scope. Keep changes on the PR branch and
-link individual work to its tracking issue. The owner reviews the full flow
-and merges the PR after validation.
+PR #24 completed the combined local M2–M5 fixture work and was merged by the
+owner. New work follows the issue/branch rule below. Use `agent_orchestrator`
+as the application database schema and `go run ./cmd/migrate` for tracked
+migrations. Never apply raw migrations repeatedly to the application schema.
+Integration schemas use `agent_orchestrator_test_*` and must be cleaned up
+on success and failure; never run fixture tests in the application schema.
 
 For each task, first create a corresponding GitHub issue to track its scope and progress. Work on a dedicated branch named `issue/{id_issue}/{name_issue}`, using the issue number and a descriptive name. If issue creation is blocked, stop before making task changes and report the blocker. Link related pull requests to the issue and keep its progress current.
 

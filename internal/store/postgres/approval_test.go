@@ -12,7 +12,7 @@ import (
 func TestDurableApproval(t *testing.T) {
 	dsn := os.Getenv("APPROVAL_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires disposable m2_approval_check_* schema")
+		t.Skip("requires disposable agent_orchestrator_test_approval_* schema")
 	}
 	ctx := t.Context()
 	db, closeDB, err := Open(ctx, dsn)
@@ -21,7 +21,7 @@ func TestDurableApproval(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m2_approval_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_approval_") {
 		t.Fatal("unexpected schema")
 	}
 	const run = "00000000-0000-0000-0000-000000000006"

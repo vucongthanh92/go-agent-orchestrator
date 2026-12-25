@@ -25,8 +25,8 @@ func TestConfirmedCancellation(t *testing.T) {
 	defer closeDB()
 	var schema string
 	if err := db.WithContext(ctx).Raw("SELECT current_schema()").Row().Scan(&schema); err != nil ||
-		!strings.HasPrefix(schema, "m2_cancel_check_") {
-		t.Fatal("requires m2_cancel_check_* schema")
+		!strings.HasPrefix(schema, "agent_orchestrator_test_cancel_") {
+		t.Fatal("requires agent_orchestrator_test_cancel_* schema")
 	}
 	store := Leases{DB: db}
 	w := worker.Worker{Store: store, ID: "cancel-test", LeaseSeconds: 3, Heartbeat: 100 * time.Millisecond}

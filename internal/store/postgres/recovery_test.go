@@ -9,7 +9,7 @@ import (
 func TestRecoveryFencesUnknownRuntime(t *testing.T) {
 	dsn := os.Getenv("RECOVERY_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires m2_recovery_check_* schema")
+		t.Skip("requires agent_orchestrator_test_recovery_* schema")
 	}
 	ctx := t.Context()
 	db, closeDB, err := Open(ctx, dsn)
@@ -18,7 +18,7 @@ func TestRecoveryFencesUnknownRuntime(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m2_recovery_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_recovery_") {
 		t.Fatal("unexpected schema")
 	}
 	store := Leases{DB: db}

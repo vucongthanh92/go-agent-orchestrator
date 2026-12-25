@@ -14,7 +14,7 @@ import (
 func TestTeamHTTPIsolation(t *testing.T) {
 	dsn := os.Getenv("TEAM_HTTP_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires disposable m5_http_check_* schema")
+		t.Skip("requires disposable agent_orchestrator_test_http_* schema")
 	}
 	db, closeDB, err := postgres.Open(t.Context(), dsn)
 	if err != nil {
@@ -22,7 +22,7 @@ func TestTeamHTTPIsolation(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m5_http_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_http_") {
 		t.Fatal("unexpected schema")
 	}
 	const project = "00000000-0000-0000-0000-000000000003"
