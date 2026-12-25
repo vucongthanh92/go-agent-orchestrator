@@ -15,8 +15,11 @@ own the schema.
 
 PostgreSQL is the authoritative durable store; M1A uses a deterministic offline fixture. The first [M2 migration](../migrations/000001_orchestration.up.sql) establishes the core orchestration tables with UUID identifiers and `timestamptz` timestamps. The table map below also describes later additions. Task intake, transactional claiming and fencing, approval and audit write paths, and the API and worker are subsequent M2 work.
 
-Apply the migration to a disposable PostgreSQL database with
-`psql -X -v ON_ERROR_STOP=1 -f migrations/000001_orchestration.up.sql`.
+Apply pending versions with `DATABASE_URL=... go run ./cmd/migrate`.
+The application schema is `agent_orchestrator`; its `schema_migrations` ledger
+records each version and checksum once. Repeat invocation is a no-op when
+there are no new versions. Direct SQL application is reserved for disposable
+test schemas; see [database operations](database.md).
 Use the matching down migration only for testing or an explicitly authorized
 rollback. It drops all tables and data created by this migration.
 

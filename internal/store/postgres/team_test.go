@@ -12,7 +12,7 @@ import (
 func TestTeamQuotaConcurrency(t *testing.T) {
 	dsn := os.Getenv("TEAM_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires disposable m5_team_check_* schema")
+		t.Skip("requires disposable agent_orchestrator_test_team_* schema")
 	}
 	ctx := t.Context()
 	db, closeDB, err := Open(ctx, dsn)
@@ -21,7 +21,7 @@ func TestTeamQuotaConcurrency(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m5_team_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_team_") {
 		t.Fatal("unexpected schema")
 	}
 	const project = "00000000-0000-0000-0000-000000000003"

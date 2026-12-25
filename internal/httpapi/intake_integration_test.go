@@ -27,8 +27,8 @@ func TestPostgresIntakeIdempotency(t *testing.T) {
 	defer closeDB()
 	var schema string
 	if err := db.WithContext(ctx).Raw("SELECT current_schema()").Row().Scan(&schema); err != nil ||
-		!strings.HasPrefix(schema, "m2_intake_check_") {
-		t.Fatal("requires a disposable m2_intake_check_* schema")
+		!strings.HasPrefix(schema, "agent_orchestrator_test_intake_") {
+		t.Fatal("requires a disposable agent_orchestrator_test_intake_* schema")
 	}
 	const project = "00000000-0000-0000-0000-000000000003"
 	const owner = "00000000-0000-0000-0000-000000000002"

@@ -25,8 +25,11 @@ These results do not establish sandbox containment or live OpenCode cancellation
 
 ## M2 PostgreSQL worker
 
-Apply all `migrations/*.up.sql` in filename order to a disposable PostgreSQL schema. Set
-`DATABASE_URL` in the environment and point its `search_path` at that schema.
+Set `DATABASE_URL` and run `go run ./cmd/migrate`. The application uses the
+single schema `agent_orchestrator` by default. Migration versions and checksums
+are recorded in `agent_orchestrator.schema_migrations`; rerunning the command
+applies only new versions. API/worker startup does not repeat DDL. Do not apply
+the raw SQL files manually to the application schema.
 
 ```sh
 go run ./cmd/worker --worker-id local-worker --handoff-only --once
@@ -38,15 +41,14 @@ database updates. The explicit handoff mode sends claimed runs to
 in handoff mode. Lease loss cancels the active step. A run with an expired
 lease stays reserved for reconciliation.
 
-To run the PostgreSQL integration test, seed a fresh
-`m2_go_worker_check_*` schema with `migrations/tests/run_leases_seed.sql`
-after applying all migrations. Set `WORKER_TEST_DATABASE_URL` to that schema
-and run `go test ./internal/store/postgres -run TestWorkerPostgresLifecycle -count=1`.
-The test consumes the two seeded runs and deliberately expires the second lease.
+Use `scripts/test-postgres.sh` for PostgreSQL integration tests. It provisions
+isolated `agent_orchestrator_test_*` schemas and drops each after its case,
+including handled failure/interruption. Fixture tests never use the application
+schema. See [database operations](docs/database.md).
 
 ## M2 local task intake API
 
-Apply all migrations, then configure `DATABASE_URL`, `API_AUTH_MODE=development`,
+Run the migration command, then configure `DATABASE_URL`, `API_AUTH_MODE=development`,
 `API_PROJECT_ID`, `API_OWNER_ID`, and `API_TOKEN`. The token must be at least
 32 bytes. The project must be enabled and have a policy revision, and the
 configured owner must exist. Run `go run ./cmd/api` to listen on
@@ -59,10 +61,7 @@ A matching replay returns the original `202` receipt. Reusing the key for
 a different request returns `409`. The API stores the request and queues
 its first run atomically. Callers supply an already-resolved commit ID.
 
-For the integration test, apply all migrations in a fresh
-`m2_intake_check_*` schema, load `migrations/tests/run_leases_seed.sql`,
-and point `INTAKE_TEST_DATABASE_URL` at that schema. Run
-`go test -race ./internal/httpapi -run TestPostgresIntakeIdempotency -count=1`.
+The PostgreSQL test script also covers concurrent intake and idempotency keys.
 
 ## Team API and full flow through M5
 

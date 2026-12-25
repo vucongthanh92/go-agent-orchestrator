@@ -14,30 +14,52 @@ case "$TEST_DATABASE_URL" in
 esac
 
 run_id="$(date +%Y%m%d%H%M%S)_$$"
+schema=''
+created=0
+cleanup() {
+  [ "$created" -eq 1 ] || return 0
+  case "$schema" in
+    agent_orchestrator_test_*)
+      docker exec "$TEST_PG_CONTAINER" psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q \
+        -c "SET client_min_messages=warning; DROP SCHEMA IF EXISTS \"$schema\" CASCADE" || return 1
+      schema=''
+      created=0
+      ;;
+  esac
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 run_case() {
   prefix="$1"
   variable="$2"
   package="$3"
   pattern="$4"
   schema="${prefix}${run_id}"
+  created=0
   docker exec -i "$TEST_PG_CONTAINER" psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -qc "CREATE SCHEMA $schema"
-  for migration in migrations/*.up.sql migrations/tests/run_leases_seed.sql; do
-    docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" \
-      psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q < "$migration"
-  done
+  created=1
+  if [ "$pattern" != TestTrackedMigrations ]; then
+    for migration in migrations/*.up.sql migrations/tests/run_leases_seed.sql; do
+      docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" \
+        psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q < "$migration"
+    done
+  fi
   printf 'Testing %s in schema %s\n' "$pattern" "$schema"
   env "$variable=$TEST_DATABASE_URL${separator}search_path=$schema" \
     go test -race "$package" -run "^$pattern$" -count=1 -v
+  cleanup
 }
 
-run_case m2_intake_check_ INTAKE_TEST_DATABASE_URL ./internal/httpapi TestPostgresIntakeIdempotency
-run_case m2_go_worker_check_ WORKER_TEST_DATABASE_URL ./internal/store/postgres TestWorkerPostgresLifecycle
-run_case m2_cancel_check_ CANCEL_TEST_DATABASE_URL ./internal/store/postgres TestConfirmedCancellation
-run_case m2_runtime_check_ RUNTIME_TEST_DATABASE_URL ./internal/runner TestWorkerOpenCodeCancellation
-run_case m2_approval_check_ APPROVAL_TEST_DATABASE_URL ./internal/store/postgres TestDurableApproval
-run_case m2_recovery_check_ RECOVERY_TEST_DATABASE_URL ./internal/store/postgres TestRecoveryFencesUnknownRuntime
-run_case m5_team_check_ TEAM_TEST_DATABASE_URL ./internal/store/postgres TestTeamQuotaConcurrency
-run_case m5_dispatch_check_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestDispatchConcurrencyLimits
-run_case m5_http_check_ TEAM_HTTP_TEST_DATABASE_URL ./internal/httpapi TestTeamHTTPIsolation
-run_case m5_fullflow_check_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableFullFlow
-run_case m5_fullflow_check_tamper_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestChangedPRHeadInvalidatesEvidence
+run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+run_case agent_orchestrator_test_intake_ INTAKE_TEST_DATABASE_URL ./internal/httpapi TestPostgresIntakeIdempotency
+run_case agent_orchestrator_test_worker_ WORKER_TEST_DATABASE_URL ./internal/store/postgres TestWorkerPostgresLifecycle
+run_case agent_orchestrator_test_cancel_ CANCEL_TEST_DATABASE_URL ./internal/store/postgres TestConfirmedCancellation
+run_case agent_orchestrator_test_runtime_ RUNTIME_TEST_DATABASE_URL ./internal/runner TestWorkerOpenCodeCancellation
+run_case agent_orchestrator_test_approval_ APPROVAL_TEST_DATABASE_URL ./internal/store/postgres TestDurableApproval
+run_case agent_orchestrator_test_recovery_ RECOVERY_TEST_DATABASE_URL ./internal/store/postgres TestRecoveryFencesUnknownRuntime
+run_case agent_orchestrator_test_team_ TEAM_TEST_DATABASE_URL ./internal/store/postgres TestTeamQuotaConcurrency
+run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestDispatchConcurrencyLimits
+run_case agent_orchestrator_test_http_ TEAM_HTTP_TEST_DATABASE_URL ./internal/httpapi TestTeamHTTPIsolation
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableFullFlow
+run_case agent_orchestrator_test_fullflow_tamper_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestChangedPRHeadInvalidatesEvidence

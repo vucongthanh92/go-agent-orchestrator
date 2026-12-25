@@ -20,7 +20,7 @@ import (
 func TestWorkerOpenCodeCancellation(t *testing.T) {
 	dsn := os.Getenv("RUNTIME_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("requires a disposable m2_runtime_check_* schema")
+		t.Skip("requires a disposable agent_orchestrator_test_runtime_* schema")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -30,7 +30,7 @@ func TestWorkerOpenCodeCancellation(t *testing.T) {
 	}
 	defer closeDB()
 	var schema string
-	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "m2_runtime_check_") {
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_runtime_") {
 		t.Fatal("unexpected test schema")
 	}
 	dir := t.TempDir()
