@@ -76,3 +76,11 @@ Cancellation is cooperative orchestration plus actual process/session/container 
 Candidate can be READY_FOR_PR only if: authentic valid approvals, base + plan + scope + tests unchanged, actual required checks pass and evidence matches candidate digest, no blocking review findings, limits respected, runner no longer writing candidate, no cancellation, and final diff within allowed paths.
 
 Publication additionally requires recorded authorization, scoped credentials, branch/head reconciliation and protected target branch. Persist unique operation key before external calls. Draft PR body includes issue link, plan summary, verified commands/results, base/candidate SHA, review findings, limitations; never paste secrets or full private logs. GitHub CI independently validates exact PR head; later PR commits invalidate prior approval. No automatic merge.
+
+## Live synthetic profile (issue #31)
+
+`runtime: "opencode"` opts a duplicate-credit fixture task into the explicitly
+configured live worker. The existing state/owner approval protocol remains;
+proposals expose actual model output, profiles and verifier image. PostgreSQL
+records each role/check submission before execution and fences all completion.
+See the [live workflow runbook](opencode-live-workflow.md) for limits and opt-in tests.

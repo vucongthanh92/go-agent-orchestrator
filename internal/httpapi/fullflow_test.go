@@ -8,9 +8,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/agent"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/opencode"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/workflow"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +37,23 @@ func TestChangedPRHeadInvalidatesEvidence(t *testing.T) {
 	runFullFlow(t, true)
 }
 
-func runFullFlow(t *testing.T, tamper bool) {
+func TestDurableLiveCancellation(t *testing.T) { runFullFlow(t, false, true, true) }
+func TestDurableLiveFullFlow(t *testing.T)     { runFullFlow(t, false, true) }
+func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
+	cancelMode := len(liveOption) > 1 && liveOption[1]
+	started := make(chan string, 1)
+	notify := func(id string) error {
+		select {
+		case started <- id:
+		default:
+		}
+		return nil
+	}
+	liveMode := len(liveOption) > 0 && liveOption[0]
+	if liveMode && os.Getenv("FULLFLOW_GITHUB_REPO") != "" {
+		t.Fatal("live model acceptance does not authorize real publication")
+	}
+
 	dsn := os.Getenv("FULLFLOW_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("requires agent_orchestrator_test_fullflow_* schema")
@@ -42,7 +63,7 @@ func runFullFlow(t *testing.T, tamper bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer closeDB()
+	t.Cleanup(func() { _ = closeDB() })
 	var schema string
 	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_fullflow_") {
 		t.Fatal("unexpected schema")
@@ -82,6 +103,63 @@ func runFullFlow(t *testing.T, tamper bool) {
 	if err := db.Exec("INSERT INTO api_tokens(digest,user_id,expires_at) VALUES (?,?::text::uuid,clock_timestamp()+interval '1 hour')", digest, user).Error; err != nil {
 		t.Fatal(err)
 	}
+	var livePipeline postgres.LivePipeline
+	if liveMode {
+		if err := db.Exec(`UPDATE policy_versions SET config_json='{"enabled_profiles":["codex-primary","gemini-assistant"]}' WHERE project_id=?`, project).Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if t.Failed() {
+				var rows []struct{ OperationKey, Status, OutputText string }
+				db.Table("live_operations").Select("operation_key,status,output_text").Scan(&rows)
+				for _, row := range rows {
+					if len(row.OutputText) > 1200 {
+						row.OutputText = row.OutputText[:1200]
+					}
+					t.Logf("synthetic operation %+v", row)
+				}
+			}
+		})
+		image := os.Getenv("GAO_VERIFIER_TEST_IMAGE")
+		if image == "" {
+			t.Skip("explicit digest-pinned verifier image required")
+		}
+		docker, err := exec.LookPath("docker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := sandbox.New(filepath.Join(t.TempDir(), "runners"), docker, image, sandbox.Limits{ExecutableWorkspace: true, CPUs: 1, MemoryBytes: 1 << 30, WorkspaceBytes: 256 << 20, PIDs: 128, Timeout: 2 * time.Minute})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var generator agent.Generator = liveFixtureGenerator{}
+		if cancelMode {
+			generator = cancelLiveGenerator{started: started}
+		}
+		if binary := os.Getenv("OPENCODE_LIVE_TEST_BINARY"); binary != "" {
+			home := os.Getenv("OPENCODE_LIVE_TEST_HOME")
+			if home == "" {
+				t.Fatal("credential HOME opt-in missing")
+			}
+			generator = observedGenerator{inner: opencode.Generator{Binary: binary, CredentialHome: home, Timeout: 90 * time.Second, OnSession: func(id string) error {
+				if cancelMode {
+					return notify(id)
+				}
+				return nil
+			}}, report: func(g agent.Generation, err error) {
+				if err != nil {
+					t.Logf("synthetic adapter stopped=%t session=%s error=%v", g.Stopped, g.SessionID, err)
+				}
+			}}
+		}
+		primary, assistant := workflow.LiveProfiles()
+		if model := os.Getenv("OPENCODE_LIVE_TEST_GEMINI_MODEL"); model != "" {
+			assistant.Model.ID = model
+		}
+		livePipeline = postgres.LivePipeline{DB: db, Workflow: workflow.LiveFixture{Generator: generator, Primary: primary, Assistant: assistant, VerifierImage: image, ConfigDigest: workflow.LiveConfigurationFor(image, primary, assistant)}, Verifier: func(o workflow.VerificationObserver) workflow.LiveVerifier {
+			return workflow.SandboxVerifier{Manager: m, Observer: o}
+		}}
+	}
 	handler := NewTeam(db)
 	request := func(method, path string, input any, code int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -99,7 +177,17 @@ func runFullFlow(t *testing.T, tamper bool) {
 		}
 		return w
 	}
-	response := request("POST", "/v1/projects/"+project+"/tasks", task.Intake{FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}, 202)
+	runtime := ""
+	if liveMode {
+		runtime = "opencode"
+	}
+	response := request("POST", "/v1/projects/"+project+"/tasks", task.Intake{Runtime: runtime, FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}, 202)
+	if liveMode {
+		replay := request("POST", "/v1/projects/"+project+"/tasks", task.Intake{Runtime: runtime, FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}, 202)
+		if !bytes.Equal(response.Body.Bytes(), replay.Body.Bytes()) {
+			t.Fatal("live intake replay created a different run")
+		}
+	}
 	var receipt task.Receipt
 	if json.Unmarshal(response.Body.Bytes(), &receipt) != nil {
 		t.Fatal("bad receipt")
@@ -107,7 +195,12 @@ func runFullFlow(t *testing.T, tamper bool) {
 	dispatch := func(instance string) {
 		t.Helper()
 		w := worker.Worker{Store: postgres.Leases{DB: db, EnforceQuota: true}, ID: instance, LeaseSeconds: 30, Heartbeat: time.Second}
-		found, err := w.RunOnce(ctx, (postgres.FixturePipeline{DB: db, WorkerID: instance}).Execute)
+		step := (postgres.FixturePipeline{DB: db, WorkerID: instance}).Execute
+		if liveMode {
+			livePipeline.WorkerID = instance
+			step = livePipeline.Execute
+		}
+		found, err := w.RunOnce(ctx, step)
 		if err != nil || !found {
 			t.Fatalf("dispatch %s found=%t err=%v", instance, found, err)
 		}
@@ -120,7 +213,39 @@ func runFullFlow(t *testing.T, tamper bool) {
 		}
 		return result
 	}
+	var cancelResponse chan int
+	if cancelMode {
+		cancelResponse = make(chan int, 1)
+		go func() {
+			select {
+			case <-started:
+			case <-ctx.Done():
+				cancelResponse <- 0
+				return
+			}
+			req := httptest.NewRequest("POST", "/v1/runs/"+receipt.RunID+"/cancel", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			cancelResponse <- w.Code
+		}()
+	}
 	dispatch("planner")
+	if cancelMode {
+		if <-cancelResponse != 202 || status().State != "CANCELLED" {
+			t.Fatal("active native session was not cancelled")
+		}
+		operations := request("GET", "/v1/runs/"+receipt.RunID+"/operations", nil, 200)
+		var rows []task.RuntimeOperation
+		if json.Unmarshal(operations.Body.Bytes(), &rows) != nil || len(rows) != 1 || rows[0].SessionID == nil || rows[0].Status != "FAILED" {
+			t.Fatalf("cancel stop receipt missing: %s", operations.Body)
+		}
+		usage, err := (postgres.Team{DB: db}).Usage(ctx, project, user)
+		if err != nil || usage.ReservedUnits != 0 || usage.UsedUnits != 1 {
+			t.Fatal("cancel quota settlement", usage, err)
+		}
+		return
+	}
 	request("GET", "/v1/runs/"+receipt.RunID+"/proposal", nil, 200)
 	run := status()
 	if run.State != "WAITING_PLAN_APPROVAL" || run.PlanDigest == nil {
@@ -134,6 +259,12 @@ func runFullFlow(t *testing.T, tamper bool) {
 	run = status()
 	if run.State != "WAITING_TEST_APPROVAL" || run.TestsDigest == nil {
 		t.Fatalf("invalid test state %+v", run)
+	}
+	if liveMode {
+		_, found, err := (postgres.Leases{DB: db, EnforceQuota: true}).Claim(ctx, "before-test-approval", 30)
+		if err != nil || found {
+			t.Fatal("implementation bypassed test approval", err)
+		}
 	}
 	approve.Kind = "tests"
 	approve.ExpectedVersion = run.StateVersion
@@ -151,6 +282,39 @@ func runFullFlow(t *testing.T, tamper bool) {
 	}
 	request("GET", "/v1/runs/"+receipt.RunID+"/events", nil, 200)
 	request("GET", "/v1/runs/"+receipt.RunID+"/artifacts", nil, 200)
+	if liveMode {
+		operations := request("GET", "/v1/runs/"+receipt.RunID+"/operations", nil, 200)
+		var rows []map[string]any
+		if json.Unmarshal(operations.Body.Bytes(), &rows) != nil || len(rows) < 6 {
+			t.Fatalf("missing live operation ledger: %s", operations.Body)
+		}
+		sessions := map[string]bool{}
+		for _, row := range rows {
+			if row["kind"] == "model" {
+				profile, ok := row["profile"].(map[string]any)
+				if !ok {
+					t.Fatal("model profile is not structured JSON", row)
+				}
+				want := float64(100)
+				if profile["id"] == "gemini-assistant" {
+					want = 50
+				}
+				if profile["priority"] != want {
+					t.Fatal("wrong profile priority", profile)
+				}
+				if os.Getenv("OPENCODE_LIVE_TEST_BINARY") != "" {
+					id, ok := row["session_id"].(string)
+					if !ok || id == "" || sessions[id] {
+						t.Fatal("role session reused", row)
+					}
+					sessions[id] = true
+				}
+			}
+			if row["status"] != "STOPPED" {
+				t.Fatalf("unconfirmed operation %+v", row)
+			}
+		}
+	}
 	usage, err := (postgres.Team{DB: db}).Usage(ctx, project, user)
 	if err != nil || usage.UsedUnits != 3 || usage.ReservedUnits != 0 {
 		t.Fatalf("invalid usage %+v %v", usage, err)
@@ -176,6 +340,15 @@ func runFullFlow(t *testing.T, tamper bool) {
 	}
 	if err != nil || prURL == "" {
 		t.Fatalf("publication failed: %v", err)
+	}
+	if liveMode {
+		var saved workflow.LiveBundle
+		if json.Unmarshal(evidence.Report, &saved) != nil {
+			t.Fatal("bad live evidence")
+		}
+		if mock, ok := api.(*fixtureGitHub); ok && mock.tree["testdata/published/"+receipt.RunID+"/credit.go"] != saved.Candidate {
+			t.Fatal("publisher did not use verified live snapshot")
+		}
 	}
 	replay, err := store.PublishFixture(ctx, receipt.RunID, repository, api)
 	if err != nil || replay != prURL {
@@ -224,7 +397,7 @@ func runFullFlow(t *testing.T, tamper bool) {
 	firstToken := token
 	token = secondToken
 	request("GET", "/v1/runs/"+receipt.RunID, nil, 404)
-	for _, kind := range []string{"evidence", "artifacts", "events", "proposal"} {
+	for _, kind := range []string{"evidence", "artifacts", "events", "proposal", "operations"} {
 		request("GET", "/v1/runs/"+receipt.RunID+"/"+kind, nil, 404)
 	}
 	request("POST", "/v1/runs/"+receipt.RunID+"/approvals", approve, 404)
@@ -308,6 +481,7 @@ func runFullFlow(t *testing.T, tamper bool) {
 }
 
 type fixtureGitHub struct {
+	tree    map[string]string
 	base    string
 	branch  string
 	pr      bool
@@ -320,6 +494,10 @@ func (f *fixtureGitHub) Call(_ context.Context, method, path string, input, outp
 	case strings.Contains(path, "/commits/main"):
 		response = map[string]any{"sha": f.base, "commit": map[string]any{"tree": map[string]string{"sha": "base-tree"}}}
 	case strings.HasSuffix(path, "/git/trees"):
+		f.tree = map[string]string{}
+		for _, entry := range input.(map[string]any)["tree"].([]map[string]string) {
+			f.tree[entry["path"]] = entry["content"]
+		}
 		response = map[string]string{"sha": "candidate-tree"}
 	case strings.HasSuffix(path, "/git/commits"):
 		response = map[string]string{"sha": "candidate-commit"}
@@ -356,4 +534,64 @@ func (f *fixtureGitHub) Call(_ context.Context, method, path string, input, outp
 		return json.Unmarshal(data, output)
 	}
 	return nil
+}
+
+type liveFixtureGenerator struct{}
+
+func (liveFixtureGenerator) Generate(_ context.Context, _ agent.Profile, prompt string) (agent.Generation, error) {
+	output := ""
+	switch {
+	case strings.Contains(prompt, `"role":"planner"`):
+		output = `{"summary":"Deduplicate event IDs","scope":["credit.go"]}`
+	case strings.Contains(prompt, `"role":"test_author"`):
+		output = `{"summary":"Frozen duplicate and distinct assertions","assertions":["duplicate","distinct"]}`
+	case strings.Contains(prompt, `"role":"developer"`):
+		data, _ := json.Marshal(workflow.LiveCandidate{Source: "package credit\nfunc Total(ids []string) int { seen:=make(map[string]bool);for _,id:=range ids {seen[id]=true}; return 100*len(seen) }\n"})
+		output = string(data)
+	case strings.Contains(prompt, `"role":"reviewer"`):
+		output = `{"verdict":"approved","findings":[]}`
+	default:
+		return agent.Generation{Stopped: true}, fmt.Errorf("unknown fixture role")
+	}
+	return agent.Generation{Stopped: true, SessionID: "synthetic", Text: output}, nil
+}
+
+type observedGenerator struct {
+	inner  agent.Generator
+	report func(agent.Generation, error)
+}
+
+func (g observedGenerator) Generate(ctx context.Context, p agent.Profile, prompt string) (agent.Generation, error) {
+	out, err := g.inner.Generate(ctx, p, prompt)
+	g.report(out, err)
+	return out, err
+}
+
+func (g observedGenerator) GenerateObserved(ctx context.Context, p agent.Profile, prompt string, observer func(string) error) (agent.Generation, error) {
+	if inner, ok := g.inner.(agent.SessionGenerator); ok {
+		out, err := inner.GenerateObserved(ctx, p, prompt, observer)
+		g.report(out, err)
+		return out, err
+	}
+	return g.Generate(ctx, p, prompt)
+}
+
+type cancelLiveGenerator struct{ started chan string }
+
+func (g cancelLiveGenerator) Generate(ctx context.Context, p agent.Profile, prompt string) (agent.Generation, error) {
+	return g.GenerateObserved(ctx, p, prompt, nil)
+}
+func (g cancelLiveGenerator) GenerateObserved(ctx context.Context, _ agent.Profile, _ string, observer func(string) error) (agent.Generation, error) {
+	id := "synthetic-cancel-session"
+	if observer != nil {
+		if err := observer(id); err != nil {
+			return agent.Generation{Stopped: true}, err
+		}
+	}
+	select {
+	case g.started <- id:
+	case <-ctx.Done():
+	}
+	<-ctx.Done()
+	return agent.Generation{Stopped: true, SessionID: id}, ctx.Err()
 }

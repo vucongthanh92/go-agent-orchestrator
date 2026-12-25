@@ -70,3 +70,12 @@ approved environment and budget:
 - Choose VM capacity only after measuring CPU/memory/disk for concurrent runners. Public endpoint HTTPS only; DB and runtime control ports private. Keep runner isolated from secret-containing control plane. Use least privilege cloud identity and private secret storage.
 - Back up database and required private artifacts; encrypt transport/storage; verify a restore in a test environment. Document recovery after worker loss, leased task reconciliation, server reboot and credential rotation. Never equate a snapshot with a tested restore.
 - Run CI on each PR, production application deployment manually approved; document shutdown/cancellation and upgrade/migration procedure. Define alert thresholds from measured baseline. No cloud purchase or deployment until separately approved.
+
+## Live synthetic credential/execution split (issue #31)
+
+OpenCode is a trusted text-only credential helper with denied tools, separate from
+network-disabled disposable Go execution. Candidate AST scope, frozen checks,
+current-fence operation evidence and stored owner approvals are all mandatory;
+unknown termination retains quarantine/quota. Native retry metadata is bounded
+and cannot grant tool use or replay uncertain operations. See the
+[live security and recovery boundary](opencode-live-workflow.md).

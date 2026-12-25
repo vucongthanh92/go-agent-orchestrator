@@ -55,7 +55,7 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
-			strings.TrimSpace(input.Title) == "" || len(input.Title) > 256 ||
+			(input.Runtime != "" && input.Runtime != "opencode") || (input.Runtime == "opencode" && input.FixtureID != "duplicate-credit-v1") || strings.TrimSpace(input.Title) == "" || len(input.Title) > 256 ||
 			strings.TrimSpace(input.Description) == "" || !shaPattern.MatchString(input.BaseSHA) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected title, description and an immutable base_sha"})
 			return

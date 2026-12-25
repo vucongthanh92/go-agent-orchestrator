@@ -25,3 +25,16 @@ type Artifact struct {
 	SHA256    string `json:"sha256"`
 	SizeBytes int64  `json:"size_bytes"`
 }
+
+type RuntimeOperation struct {
+	OperationKey  string          `json:"operation_key"`
+	Kind          string          `json:"kind"`
+	Profile       json.RawMessage `json:"profile"`
+	InputDigest   *string         `json:"input_digest"`
+	ParentKey     *string         `json:"parent_key"`
+	Status        string          `json:"status"`
+	SessionID     *string         `json:"session_id"`
+	ReportedUsage json.RawMessage `json:"reported_usage"`
+	StartedAt     time.Time       `json:"started_at"`
+	EndedAt       *time.Time      `json:"ended_at"`
+}

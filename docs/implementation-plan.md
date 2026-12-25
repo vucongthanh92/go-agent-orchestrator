@@ -148,3 +148,13 @@ Run the documented demo entry points and required Go unit/race/vet checks.
 Report the files changed, commands and observed results, limitations and
 what needs review. Stop at M1A; wait for owner review before M1B.
 ```
+
+### Issue #31 implementation progress
+
+The live synthetic profile now integrates typed independent Codex/Gemini sessions
+with PostgreSQL/API approvals, fenced operation/usage records and isolated Go
+verification. The owner-approved Flash-Lite test configuration completed native
+role flow and API cancellation. Publication remains a separate owner-authorized
+operation; full-flow integration mocks GitHub and does not claim an external PR.
+See [execution, checks and scope](opencode-live-workflow.md). General repository
+coding and the M6 appliance are later work. UI remains on hold for owner docs.

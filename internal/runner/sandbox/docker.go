@@ -195,6 +195,10 @@ func (m *Manager) policy(v inspection) error {
 	if !v.State.Running || v.Config.User != "10001:10001" || h.NetworkMode != "none" || h.IpcMode != "private" || h.PidMode == "host" || h.UTSMode == "host" || h.CgroupnsMode != "private" || !h.ReadonlyRootfs || h.Privileged || len(h.Binds) > 0 || len(h.CapAdd) > 0 || len(v.Mounts) > 0 || len(v.Config.Volumes) > 0 || h.Memory != l.MemoryBytes || h.MemorySwap != l.MemoryBytes || h.NanoCpus != int64(l.CPUs)*1e9 || h.PidsLimit != int64(l.PIDs) || len(h.Tmpfs) != 3 || h.Tmpfs["/workspace"] == "" || h.Tmpfs["/base"] == "" || h.Tmpfs["/tmp"] == "" {
 		return errors.New("sandbox isolation policy not enforced")
 	}
+	workspaceOptions := strings.Split(h.Tmpfs["/workspace"], ",")
+	if contains(workspaceOptions, "exec") != l.ExecutableWorkspace || contains(workspaceOptions, "noexec") == l.ExecutableWorkspace {
+		return errors.New("workspace execution policy mismatch")
+	}
 	if !contains(h.CapDrop, "ALL") || !contains(h.SecurityOpt, "no-new-privileges") {
 		return errors.New("sandbox privileges not restricted")
 	}
@@ -284,6 +288,24 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 			return result, errors.New("invalid sandbox argv")
 		}
 	}
+	exports := []string{"."}
+	if len(job.ExportPaths) > 0 {
+		if len(job.ExportPaths) > maxFiles {
+			return result, ErrOutputLimit
+		}
+		exports = nil
+		seen := map[string]bool{}
+		for _, name := range job.ExportPaths {
+			if !safePath(name) || seen[name] {
+				return result, errors.New("invalid export path")
+			}
+			if _, ok := job.Files[name]; !ok {
+				return result, errors.New("export must select an input file")
+			}
+			seen[name] = true
+			exports = append(exports, "./"+name)
+		}
+	}
 	base, err := pack(job.Files, true)
 	if err != nil {
 		return result, err
@@ -327,7 +349,11 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 	createAttempted = true
 	result.Stopped = false
 	l := m.limits
-	args := []string{"create", "--pull=never", "--name", "gao-" + job.ID, "--label", ownerLabel + "=" + j.Owner, "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--ipc", "private", "--cgroupns", "private", "--user", "10001:10001", "--init", "--no-healthcheck", "--log-driver", "none", "--cpus", strconv.Itoa(l.CPUs), "--memory", strconv.FormatInt(l.MemoryBytes, 10), "--memory-swap", strconv.FormatInt(l.MemoryBytes, 10), "--pids-limit", strconv.Itoa(l.PIDs), "--shm-size", "1m", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777", "--tmpfs", fmt.Sprintf("/workspace:rw,nosuid,nodev,size=%d,uid=10001,gid=10001,mode=0700", l.WorkspaceBytes), "--tmpfs", fmt.Sprintf("/base:rw,noexec,nosuid,nodev,size=%d,mode=0700", l.WorkspaceBytes), "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "HOME=/tmp", "--env", "TMPDIR=/tmp", "--workdir", "/workspace", "--entrypoint", "/bin/sleep", m.image, "2147483647"}
+	workspaceMode := "noexec"
+	if l.ExecutableWorkspace {
+		workspaceMode = "exec"
+	}
+	args := []string{"create", "--pull=never", "--name", "gao-" + job.ID, "--label", ownerLabel + "=" + j.Owner, "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--ipc", "private", "--cgroupns", "private", "--user", "10001:10001", "--init", "--no-healthcheck", "--log-driver", "none", "--cpus", strconv.Itoa(l.CPUs), "--memory", strconv.FormatInt(l.MemoryBytes, 10), "--memory-swap", strconv.FormatInt(l.MemoryBytes, 10), "--pids-limit", strconv.Itoa(l.PIDs), "--shm-size", "1m", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777", "--tmpfs", fmt.Sprintf("/workspace:rw,%s,nosuid,nodev,size=%d,uid=10001,gid=10001,mode=0700", workspaceMode, l.WorkspaceBytes), "--tmpfs", fmt.Sprintf("/base:rw,noexec,nosuid,nodev,size=%d,mode=0700", l.WorkspaceBytes), "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "HOME=/tmp", "--env", "TMPDIR=/tmp", "--workdir", "/workspace", "--entrypoint", "/bin/sleep", m.image, "2147483647"}
 	out, err = m.call(ctx, nil, 64<<10, nil, args...)
 	if err != nil {
 		return result, err
@@ -373,7 +399,8 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 	if err != nil {
 		return result, err
 	}
-	out, err = m.call(ctx, nil, maxArchive, nil, "exec", "--user", "10001:10001", j.ContainerID, "/bin/tar", "-cf", "-", "-C", "/workspace", ".")
+	exportArgs := append([]string{"exec", "--user", "10001:10001", j.ContainerID, "/bin/tar", "-cf", "-", "-C", "/workspace"}, exports...)
+	out, err = m.call(ctx, nil, maxArchive, nil, exportArgs...)
 	if err != nil {
 		return result, err
 	}
