@@ -10,6 +10,7 @@ import (
 var ErrLeaseLost = errors.New("worker lease or fence no longer valid")
 var ErrCancelled = errors.New("run cancellation requested")
 var ErrStoppedAfterCancel = errors.New("runtime confirmed stopped after cancellation")
+var ErrTerminationUnconfirmed = errors.New("runtime termination unconfirmed; quarantine required")
 
 type Claim struct {
 	ID      string
@@ -65,6 +66,22 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 	next, stepErr := step(stepCtx, run)
 	stopHeartbeat()
 	heartbeatErr := <-done
+	if errors.Is(stepErr, ErrTerminationUnconfirmed) {
+		if store, ok := w.Store.(interface {
+			Quarantine(context.Context, string, Claim) (bool, error)
+		}); ok {
+			quarantineCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.Heartbeat)
+			defer cancel()
+			quarantined, err := store.Quarantine(quarantineCtx, w.ID, run)
+			if err != nil {
+				return true, errors.Join(stepErr, err)
+			}
+			if !quarantined {
+				return true, errors.Join(stepErr, ErrLeaseLost)
+			}
+		}
+		return true, stepErr
+	}
 	checkCtx, checkCancel := context.WithTimeout(context.WithoutCancel(ctx), w.Heartbeat)
 	requested, checkErr := w.Store.CancellationRequested(checkCtx, w.ID, run)
 	checkCancel()

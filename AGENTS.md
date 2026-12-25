@@ -11,6 +11,10 @@ migrations. Never apply raw migrations repeatedly to the application schema.
 Integration schemas use `agent_orchestrator_test_*` and must be cleaned up
 on success and failure; never run fixture tests in the application schema.
 
+UI implementation is on hold until the owner provides the UI documents.
+The Orca study is reference material, not authorization to scaffold or build
+the frontend. Continue non-UI work within its separately approved scope.
+
 For each task, first create a corresponding GitHub issue to track its scope and progress. Work on a dedicated branch named `issue/{id_issue}/{name_issue}`, using the issue number and a descriptive name. If issue creation is blocked, stop before making task changes and report the blocker. Link related pull requests to the issue and keep its progress current.
 
 1. Read [architecture](docs/architecture.md), [workflow](docs/workflow.md), [data model and interfaces](docs/data-model.md), [security and operations](docs/security.md), and [implementation plan](docs/implementation-plan.md).

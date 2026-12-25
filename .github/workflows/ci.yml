@@ -36,6 +36,12 @@ jobs:
       - run: go test ./... -count=1
       - run: go test -race ./... -count=1
       - run: go vet ./...
+      - name: Docker runner isolation and cancellation
+        env:
+          SANDBOX_TEST_IMAGE: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+        run: |
+          docker pull "$SANDBOX_TEST_IMAGE"
+          go test -race ./internal/runner/sandbox -run '^TestDockerIsolationAndCancellation$' -count=1 -v
       - name: PostgreSQL full flow and failure cases
         env:
           TEST_DATABASE_URL: postgresql://dev:dev@127.0.0.1:5432/dev_db?sslmode=disable

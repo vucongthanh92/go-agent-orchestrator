@@ -1,7 +1,10 @@
 # Combined M2–M5 work
 
-The owner requested that the remaining work through M5 stay in PR #24.
-Issue #25 tracks this scope. Keep the PR open until full-flow review.
+The owner requested that the remaining local fixture work through M5 stay in
+PR #24, and subsequently reviewed and merged it. Issue #25 tracks that scope.
+PR #29 added the fixed application schema and tracked migration command.
+Runner isolation is tracked separately in issue #30; the owner's revised M6
+direction is the [single-user local appliance](local-first.md).
 
 ## Implemented local acceptance scope
 
@@ -21,8 +24,8 @@ Issue #25 tracks this scope. Keep the PR open until full-flow review.
 
 The executable supported profile is **the deterministic synthetic fixture**.
 This establishes local team controls and the full publication path through M5;
-it does not establish a general autonomous coding service. The owner still
-reviews PR #24 and decides whether these acceptance results satisfy the project.
+it does not establish a general autonomous coding service. Owner acceptance
+of PR #24 applies to this local fixture scope.
 
 ## Observed checks
 
