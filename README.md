@@ -86,7 +86,9 @@ flowchart TD
     TA -->|Approved| Dev["Developer produces candidate"]
     TA -->|Rejected| Human
     Dev --> Verify["Independent Go test / race / vet"]
-    Verify --> Review["Read-only review"]
+    Verify -->|Checks pass| Review["Read-only review"]
+    Verify -->|Failed checks and repair budget remains| Dev
+    Verify -->|Blocked or repair exhausted| Human
     Review -->|Checks pass and no blocking findings| Ready["READY_FOR_PR"]
     Review -->|Bounded repair allowed| Dev
     Review -->|Budget exhausted or blocked| Human
