@@ -77,4 +77,31 @@ func TestTeamQuotaConcurrency(t *testing.T) {
 	if err := db.Raw("SELECT used_units,reserved_units FROM quota_accounts WHERE project_id=? AND user_id=?", project, user).Row().Scan(&used, &reserved); err != nil || used != 5 || reserved != 0 {
 		t.Fatalf("settlement used=%d reserved=%d err=%v", used, reserved, err)
 	}
+	// Distinct operations race for the remaining five units.
+	var raceWG sync.WaitGroup
+	winners := make(chan Reservation, 2)
+	failures := make(chan error, 2)
+	for _, key := range []string{"race-a", "race-b"} {
+		raceWG.Add(1)
+		go func(key string) {
+			defer raceWG.Done()
+			reservation, err := team.Reserve(ctx, project, user, key, 4)
+			if err != nil {
+				failures <- err
+			} else {
+				winners <- reservation
+			}
+		}(key)
+	}
+	raceWG.Wait()
+	close(winners)
+	close(failures)
+	if len(winners) != 1 || len(failures) != 1 {
+		t.Fatalf("budget race produced %d successes and %d failures", len(winners), len(failures))
+	}
+	for err := range failures {
+		if !errors.Is(err, ErrQuota) {
+			t.Fatal(err)
+		}
+	}
 }

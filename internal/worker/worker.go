@@ -50,7 +50,7 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 		return found, err
 	}
 
-	stepCtx, cancelStep := context.WithCancel(ctx)
+	stepCtx, cancelStep := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancelStep()
 	heartbeatCtx, stopHeartbeat := context.WithCancel(stepCtx)
 	done := make(chan error, 1)
@@ -65,7 +65,7 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 	next, stepErr := step(stepCtx, run)
 	stopHeartbeat()
 	heartbeatErr := <-done
-	checkCtx, checkCancel := context.WithTimeout(ctx, w.Heartbeat)
+	checkCtx, checkCancel := context.WithTimeout(context.WithoutCancel(ctx), w.Heartbeat)
 	requested, checkErr := w.Store.CancellationRequested(checkCtx, w.ID, run)
 	checkCancel()
 	if checkErr != nil {
@@ -77,7 +77,7 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 		if stepErr != nil && !errors.Is(stepErr, ErrStoppedAfterCancel) {
 			return true, stepErr
 		}
-		checkCtx, checkCancel = context.WithTimeout(ctx, w.Heartbeat)
+		checkCtx, checkCancel = context.WithTimeout(context.WithoutCancel(ctx), w.Heartbeat)
 		defer checkCancel()
 		ok, err := w.Store.ConfirmCancelled(checkCtx, w.ID, run)
 		if err != nil {
@@ -92,7 +92,11 @@ func (w Worker) RunOnce(ctx context.Context, step Step) (bool, error) {
 		return true, err
 	}
 	if stepErr != nil {
-		return true, stepErr
+		if errors.Is(stepErr, ErrStoppedAfterCancel) {
+			next = "NEEDS_HUMAN"
+		} else {
+			return true, stepErr
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return true, err

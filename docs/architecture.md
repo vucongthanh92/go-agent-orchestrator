@@ -1,5 +1,10 @@
 # Architecture and scope
 
+The current local team acceptance flow is documented in
+[full-flow.md](full-flow.md), with [verified scope and limits](progress-through-m5.md).
+The general runtime and deployment topology below remain the design target;
+the runnable default executes only the built-in synthetic fixture.
+
 ## 1. System boundary
 
 The platform is a control plane for development tasks, not an editor. It accepts a ticket, governs work by role, maintains durable evidence, and publishes an authorized change. Issue text, model responses, code, tests and tool outputs are untrusted inputs. The project owner sets scope and limits.

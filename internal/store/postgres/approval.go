@@ -12,6 +12,14 @@ import (
 func (s Tasks) Approve(ctx context.Context, project, owner, id string, input task.Approval) (task.RunStatus, error) {
 	var result task.RunStatus
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.authorizeMutation(tx, ctx, project, owner); err != nil {
+			return err
+		}
+		var projectRow struct{ ID string }
+		if err := tx.Table("projects").Select("id").Where("id=?", project).
+			Clauses(clause.Locking{Strength: "UPDATE"}).Take(&projectRow).Error; err != nil {
+			return err
+		}
 		var run struct {
 			ID           string
 			TaskID       string
@@ -21,9 +29,10 @@ func (s Tasks) Approve(ctx context.Context, project, owner, id string, input tas
 			PlanDigest   string
 			TestsDigest  string
 			PolicyDigest string
+			CandidateSHA string
 			Cancelled    bool
 		}
-		err := tx.Table("runs").Select("runs.id,runs.task_id,runs.state,runs.state_version,runs.base_sha,runs.plan_digest,runs.tests_digest,policy_versions.digest AS policy_digest,runs.cancel_requested_at IS NOT NULL AS cancelled").
+		err := tx.Table("runs").Select("runs.id,runs.task_id,runs.state,runs.state_version,runs.base_sha,runs.plan_digest,runs.tests_digest,runs.candidate_sha,policy_versions.digest AS policy_digest,runs.cancel_requested_at IS NOT NULL AS cancelled").
 			Joins("JOIN tasks ON tasks.id=runs.task_id").
 			Joins("JOIN policy_versions ON policy_versions.id=runs.policy_version_id").
 			Where("runs.id=? AND runs.project_id=? AND tasks.owner_id=?", id, project, owner).
@@ -44,6 +53,8 @@ func (s Tasks) Approve(ctx context.Context, project, owner, id string, input tas
 			next = "TEST_DESIGN"
 		case input.Kind == "tests" && run.State == "WAITING_TEST_APPROVAL" && run.TestsDigest != "" && run.TestsDigest == input.TestsDigest:
 			next = "RETRYING"
+		case input.Kind == "publish" && run.State == "READY_FOR_PR" && run.CandidateSHA != "" && run.CandidateSHA == input.CandidateSHA && run.TestsDigest == input.TestsDigest:
+			next = "PUBLISHING"
 		default:
 			return task.ErrKeyConflict
 		}
@@ -53,9 +64,9 @@ func (s Tasks) Approve(ctx context.Context, project, owner, id string, input tas
 		if run.PlanDigest == "" || input.PolicyDigest == "" {
 			return errors.New("approval digests unavailable")
 		}
-		err = tx.Exec(`INSERT INTO approvals(id,run_id,actor_id,kind,decision,base_sha,plan_digest,tests_digest,policy_digest)
-		    VALUES(gen_random_uuid(),?::text::uuid,?::text::uuid,?,?,?,?,NULLIF(?,''),?)`,
-			id, owner, input.Kind, input.Decision, input.BaseSHA, input.PlanDigest, input.TestsDigest, input.PolicyDigest).Error
+		err = tx.Exec(`INSERT INTO approvals(id,run_id,actor_id,kind,decision,base_sha,plan_digest,tests_digest,policy_digest,candidate_sha)
+		    VALUES(gen_random_uuid(),?::text::uuid,?::text::uuid,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''))`,
+			id, owner, input.Kind, input.Decision, input.BaseSHA, input.PlanDigest, input.TestsDigest, input.PolicyDigest, input.CandidateSHA).Error
 		if err != nil {
 			return err
 		}

@@ -39,7 +39,8 @@ func (s Team) Authenticate(ctx context.Context, token string) (string, error) {
 func (s Team) Authorize(ctx context.Context, project, user string, write bool) (Member, error) {
 	var member Member
 	err := s.DB.WithContext(ctx).Table("project_members").
-		Where("project_id=? AND user_id=?", project, user).Take(&member).Error
+		Where("project_id=? AND user_id=?", project, user).
+		Where("NOT EXISTS(SELECT 1 FROM membership_revocations r WHERE r.project_id=project_members.project_id AND r.user_id=project_members.user_id)").Take(&member).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return member, ErrForbidden
 	}

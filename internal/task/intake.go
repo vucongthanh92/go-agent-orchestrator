@@ -8,6 +8,7 @@ var (
 )
 
 type Intake struct {
+	FixtureID   string   `json:"fixture_id,omitempty"`
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	BaseSHA     string   `json:"base_sha"`

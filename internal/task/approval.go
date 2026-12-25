@@ -8,4 +8,5 @@ type Approval struct {
 	TestsDigest     string `json:"tests_digest"`
 	PolicyDigest    string `json:"policy_digest"`
 	BaseSHA         string `json:"base_sha"`
+	CandidateSHA    string `json:"candidate_sha"`
 }
