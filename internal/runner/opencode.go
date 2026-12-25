@@ -26,6 +26,9 @@ type OpenCodeStep struct {
 func (s OpenCodeStep) Execute(ctx context.Context, _ worker.Claim) (string, error) {
 	result, err := opencode.Run(ctx, s.Binary, s.Workspace, s.Model, s.Prompt, s.Env, s.OnEvent)
 	if err != nil {
+		if errors.Is(err, opencode.ErrStopUnconfirmed) {
+			return "", errors.Join(worker.ErrTerminationUnconfirmed, err)
+		}
 		if ctx.Err() != nil && result.Stopped && !errors.Is(err, opencode.ErrStopUnconfirmed) {
 			return "", worker.ErrStoppedAfterCancel
 		}

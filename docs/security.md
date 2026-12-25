@@ -53,7 +53,18 @@ Structured logs with request_id, org_id, project_id, run_id, step_id, attempt, s
 
 Store check output and diffs privately; define project-scoped retention, max size/truncation and expiry (e.g. 30 days configurable, audit retained longer per policy). Require evidence digest and metadata retention to explain decisions even after artifact expiry. No personal/private content in public demos or PR bodies.
 
-## 6. Deployment checklist (M6; not a commitment)
+## 6. Deployment checklist (M6 local single-user; owner revision)
+
+The approved priority is a local appliance: application, PostgreSQL and later
+web UI in one persistent container. Retain organization/project scoping for the
+same person working across accounts. Publish the UI/API on host loopback only;
+DB stays private. Back up and restore the persistent data volume, coordinate
+DB readiness/migrations and graceful shutdown, and recover runner journals on
+restart before reusing work. Never expose the appliance's secrets, database
+or Docker control socket to an execution workload. See [local-first design](local-first.md).
+
+The cloud checklist below is deferred optional work, requiring a separately
+approved environment and budget:
 
 - Docker Compose on development workstation; private persistent PostgreSQL volume; version-pinned images, health checks and migrations.
 - Choose VM capacity only after measuring CPU/memory/disk for concurrent runners. Public endpoint HTTPS only; DB and runtime control ports private. Keep runner isolated from secret-containing control plane. Use least privilege cloud identity and private secret storage.

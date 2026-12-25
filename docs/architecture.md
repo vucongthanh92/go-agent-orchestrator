@@ -19,7 +19,7 @@ The platform is a control plane for development tasks, not an editor. It accepts
 
 ### Out of scope for MVP
 
-Jira/Slack integrations, visual dashboard, arbitrary distributed agent mesh, custom model training, automated merge, real production deployments, microservices split, Kafka, Redis and Kubernetes. Jira is a later intake adapter; don't bind domain entities to GitHub.
+Jira/Slack integrations, advanced metrics dashboards, arbitrary distributed agent mesh, custom model training, automated merge, cloud production deployments, microservices split, Kafka, Redis and Kubernetes. The local management web UI is planned in the revised M6. Jira is a later intake adapter; don't bind domain entities to GitHub.
 
 ## 2. Logical flow
 
@@ -126,7 +126,15 @@ Keep domain packages free of SQL/HTTP/provider imports. Implement consumer-owned
 
 **M2-M5 local:** Docker Compose for API, worker, PostgreSQL. Runner lifecycle is controlled by trusted host/runner manager. Do not expose raw Docker sockets or elevated capabilities to code being executed. PostgreSQL volume persists tasks; store private evidence with explicit retention.
 
-**M6 small team:** API behind HTTPS reverse proxy, authentication, private PostgreSQL and worker network. One modest VM (e.g. EC2) is a starting option, with backups, resource caps and measured capacity. For stronger isolation use separate short-lived VMs/containers on a runner host rather than executing untrusted repo code alongside secrets. No commitment to purchase infrastructure. Workers scale horizontally based on measured queue wait, throughput and cost. Move data to managed DB or separate worker hosts when load/reliability requires.
+**M6 local single-user (owner revision):** one persistent Docker container
+bundles API/worker, PostgreSQL and the later web UI for one local user, multiple
+organizations and projects. Only the web/API port is published on host loopback;
+DB/runtime control endpoints remain private. Store data in persistent volumes,
+supervise service readiness/shutdown and use tracked migrations. Disposable
+runner containers remain separate execution boundaries and receive neither
+the appliance's DB/credential volume nor its Docker control socket. Cloud,
+remote multi-user operation and managed services are optional future work.
+See [local-first design](local-first.md).
 
 ## 6. Decision records
 

@@ -79,4 +79,15 @@ opt-in; the default team workflow makes no model calls.
 
 See the [full-flow runbook](docs/full-flow.md) for commands, API payloads and
 the validation matrix, and [progress and limits](docs/progress-through-m5.md)
-for the exact supported scope. PR #24 remains subject to owner review and merge.
+for the exact supported scope. The owner merged the local fixture flow in PR #24.
+
+## Isolated runner and local-first roadmap
+
+The owner selected a single-user local appliance: application, PostgreSQL and
+later web UI in one persistent container, with disposable execution sandboxes.
+See [the local-first plan](docs/local-first.md), including the Orca UI study.
+
+The new [RunnerManager](docs/runner-manager.md) provides bounded offline Docker
+workspaces and whole-container stop confirmation. `cmd/runner-demo` exercises
+synthetic success/cancel without model calls or DB access. It does not enable
+arbitrary live coding in the worker; OpenCode workflow integration is separate.

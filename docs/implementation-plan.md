@@ -66,11 +66,44 @@ Dependencies: M3 accepted, owner explicitly authorizes a test repository and Git
 - Centralized administration, not per-member OpenCode setup. CLI/API first; optional simple UI later only if it serves the demo.
 - Acceptance: unauthorized users cannot access other project state/artifacts, spoof owner approval or bypass quota; concurrency and budget race tested; config revision invalidates downstream approval; settlement/restart is idempotent. Demonstrate two distinct test users/projects with synthetic data.
 
-## M6: Cloud deployment and operating procedures
+## M6: Single-user local appliance and operating procedures
 
-- Owner approves budget and environment. Start small VM or suitable equivalent; private DB, HTTPS API, isolated runner host; deploy from pinned artifacts. CI, backups/restores, logs/metrics, health and graceful stop.
-- Acceptance: smoke workflow via actual entry point, restore test, worker restart/recovery, limits enforced under controlled load, stop/timeout telemetry, no exposed secrets/raw DB/runtime ports. Confirm actual costs and capacity rather than predicting them. Rollback instructions and runbook reviewed.
-- Optional future: Jira intake, Slack notifications, Codex runtime adapter, UI and metrics dashboards, managed PostgreSQL, horizontal workers or Kubernetes only after evidence supports need.
+Owner revised this milestone after PR #29: prioritize one person on one local
+machine, managing multiple projects and organizations. See [local-first design](local-first.md).
+
+- One persistent Docker container bundles the Go application (API/worker),
+  PostgreSQL and, later, the local web UI. Serve built UI assets from the Go
+  application; do not require Electron. Keep one `agent_orchestrator` schema.
+- Persistent volumes retain database, private settings and runner journals.
+  Supervise child services, wait for DB readiness, apply pending tracked
+  migrations once, then start API/worker; coordinate graceful shutdown.
+- Publish only the web/API port on host loopback. Keep database and runtime
+  control ports private. Retain scoped auth, project/org boundaries and explicit
+  owner approvals even with one human user.
+- Untrusted execution uses disposable isolated runner containers managed by
+  the trusted control plane, with no database/credential/socket mounts. The
+  application/DB sharing a container does not grant them to coding workloads.
+- Acceptance: smoke through the actual local entry point; persistence after
+  restart, tested backup/restore, migration replay, worker/runner reconciliation,
+  resource/timeout controls, health and clear local failure reports. No runaway
+  schema creation or automatic merge.
+- Web UI can follow runner/OpenCode integration. Research `stablyai/orca` for
+  project/workspace navigation, task attention and review; adapt to the Go API
+  rather than copying its Electron integration. No UI implementation is required
+  for the RunnerManager prerequisite.
+- Cloud hosting, managed DB, remote multi-user operation, Jira/Slack and larger
+  infrastructure become optional later work with separate owner approval.
+
+### Approved prerequisite before the local appliance
+
+1. RunnerManager: bounded filesystem/network/CPU/memory/process/time, durable
+   lifecycle and verified complete teardown; quarantine plus NEEDS_HUMAN when
+   stop cannot be confirmed. Default checks use synthetic workloads.
+2. Real OpenCode workflow: Codex primary, Gemini subagent at the lightest
+   explicitly verified configuration, separate role sessions, approvals and
+   frozen independent checks. Verify installed runtime capabilities and a safe
+   provider-connectivity/credential boundary before a live coding run. The
+   current offline runner has network disabled and no provider credentials.
 
 ## Cross-milestone test matrix
 
