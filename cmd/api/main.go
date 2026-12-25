@@ -34,11 +34,54 @@ func run(ctx context.Context) error {
 		return errors.New("invalid PostgreSQL configuration")
 	}
 	defer closeDB()
-	handler, err := httpapi.NewIntake(postgres.Tasks{DB: db},
-		os.Getenv("API_PROJECT_ID"), os.Getenv("API_OWNER_ID"), os.Getenv("API_TOKEN"))
-	if err != nil {
-		return err
+	var handler http.Handler
+	switch os.Getenv("API_AUTH_MODE") {
+	case "team":
+		handler = httpapi.NewTeam(db)
+	case "development":
+		handler, err = httpapi.NewIntake(postgres.Tasks{DB: db},
+			os.Getenv("API_PROJECT_ID"), os.Getenv("API_OWNER_ID"), os.Getenv("API_TOKEN"))
+		if err != nil {
+			return err
+		}
+	default:
+		return errors.New("API_AUTH_MODE must be team or development")
 	}
+	if os.Getenv("GITHUB_WEBHOOK_SECRET") != "" {
+		regular := handler
+		webhook := httpapi.NewWebhook(postgres.Tasks{DB: db}, httpapi.WebhookConfig{
+			Project: os.Getenv("GITHUB_PROJECT_ID"), Owner: os.Getenv("GITHUB_OWNER_ID"),
+			Repository: os.Getenv("GITHUB_REPOSITORY"), Actor: os.Getenv("GITHUB_ALLOWED_ACTOR"),
+			BaseSHA: os.Getenv("GITHUB_BASE_SHA"), Secret: []byte(os.Getenv("GITHUB_WEBHOOK_SECRET")),
+		})
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1/integrations/github/webhook" {
+				webhook.ServeHTTP(w, r)
+				return
+			}
+			regular.ServeHTTP(w, r)
+		})
+	}
+	wrapped := handler
+	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/healthz":
+			w.WriteHeader(http.StatusOK)
+			return
+		case "/readyz":
+			check, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			var one int
+			if err := db.WithContext(check).Raw("SELECT 1").Row().Scan(&one); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			return
+		default:
+			wrapped.ServeHTTP(w, r)
+		}
+	})
 	server := &http.Server{
 		Addr: "127.0.0.1:8080", Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

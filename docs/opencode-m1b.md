@@ -1,5 +1,25 @@
 # OpenCode process adapter
 
+The worker bridge is `runner.OpenCodeStep.Execute`. It maps an interrupted
+runtime to the worker's stop-confirmation result only after the process adapter
+reports that the process group has stopped. Normal output is handed back for
+human handling until the role and verification workflow is connected.
+
+For the PostgreSQL/process integration test, apply migrations 000001 through
+000004 and load `migrations/tests/run_leases_seed.sql` in a fresh
+`m2_runtime_check_*` schema. Set `RUNTIME_TEST_DATABASE_URL` to that schema
+and run `go test -race ./internal/runner -run TestWorkerOpenCodeCancellation -count=1`.
+This starts a controlled executable with the OpenCode event contract, requests
+cancellation after its start event, and checks the final database state and
+absence of the child's delayed write.
+
+For live verification, additionally set `RUNTIME_TEST_OPENCODE_BINARY` to
+the absolute installed CLI path and `RUNTIME_TEST_MODEL` to an approved
+model. The test uses a temporary workspace with tools denied, then requests
+persisted cancellation on the first start event. Live verification passed
+on macOS with OpenCode 2.5.1, Codex at low effort, PostgreSQL 16.13 and the
+Go race detector.
+
 The Go adapter targets OpenCode 2.5.1 on macOS and Linux. It launches one
 standalone CLI session in a caller-provisioned workspace with an explicit
 environment. It takes an explicit model reference and passes the prompt as

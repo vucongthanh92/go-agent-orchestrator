@@ -12,28 +12,42 @@ import (
 )
 
 func scopedRuns(db *gorm.DB, project, owner string) *gorm.DB {
-	return db.Table("runs").Joins("JOIN tasks ON tasks.id = runs.task_id").
-		Where("runs.project_id = ? AND tasks.owner_id = ?", project, owner)
+	query := db.Table("runs").Joins("JOIN tasks ON tasks.id = runs.task_id").
+		Joins("JOIN policy_versions ON policy_versions.id=runs.policy_version_id").
+		Where("runs.project_id = ?", project)
+	if owner != "" {
+		query = query.Where("tasks.owner_id = ?", owner)
+	}
+	return query
 }
 
 func (s Tasks) RunStatus(ctx context.Context, project, owner, id string) (task.RunStatus, error) {
+	if s.ProjectReads {
+		owner = ""
+	}
 	var result task.RunStatus
 	err := scopedRuns(s.DB.WithContext(ctx), project, owner).
-		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at").
+		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,runs.base_sha,runs.candidate_sha,runs.plan_digest,runs.tests_digest,policy_versions.digest AS policy_digest,runs.stop_reason").
 		Where("runs.id = ?", id).Take(&result).Error
 	return result, err
 }
 
 func (s Tasks) TaskStatus(ctx context.Context, project, owner, id string) (task.Status, error) {
+	if s.ProjectReads {
+		owner = ""
+	}
 	result := task.Status{Runs: []task.RunStatus{}}
 	var found struct{ ID string }
-	if err := s.DB.WithContext(ctx).Table("tasks").Select("id").
-		Where("id = ? AND project_id = ? AND owner_id = ?", id, project, owner).Take(&found).Error; err != nil {
+	query := s.DB.WithContext(ctx).Table("tasks").Select("id").Where("id = ? AND project_id = ?", id, project)
+	if owner != "" {
+		query = query.Where("owner_id = ?", owner)
+	}
+	if err := query.Take(&found).Error; err != nil {
 		return result, err
 	}
 	result.ID = found.ID
 	err := scopedRuns(s.DB.WithContext(ctx), project, owner).
-		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at").
+		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,runs.base_sha,runs.candidate_sha,runs.plan_digest,runs.tests_digest,policy_versions.digest AS policy_digest,runs.stop_reason").
 		Where("runs.task_id = ?", id).Order("runs.queued_at, runs.id").Scan(&result.Runs).Error
 	return result, err
 }
@@ -41,6 +55,9 @@ func (s Tasks) TaskStatus(ctx context.Context, project, owner, id string) (task.
 func (s Tasks) CancelRun(ctx context.Context, project, owner, id string) (task.RunStatus, error) {
 	var result task.RunStatus
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.authorizeMutation(tx, ctx, project, owner); err != nil {
+			return err
+		}
 		err := scopedRuns(tx, project, owner).
 			Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at").
 			Where("runs.id = ?", id).
@@ -52,7 +69,7 @@ func (s Tasks) CancelRun(ctx context.Context, project, owner, id string) (task.R
 			return nil
 		}
 		switch result.State {
-		case "MERGED", "CANCELLED", "FAILED", "NEEDS_HUMAN":
+		case "MERGED", "CANCELLED", "FAILED", "NEEDS_HUMAN", "PUBLISHING":
 			return task.ErrKeyConflict
 		}
 		var at time.Time
@@ -61,15 +78,32 @@ func (s Tasks) CancelRun(ctx context.Context, project, owner, id string) (task.R
 		}
 		result.CancelRequestedAt = &at
 		result.StateVersion++
-		if err := tx.Table("runs").Where("id = ?", id).Updates(map[string]any{
+		updates := map[string]any{
 			"cancel_requested_at": at, "state_version": result.StateVersion, "updated_at": at,
-		}).Error; err != nil {
+		}
+		var idle bool
+		if err := tx.Raw("SELECT worker_id IS NULL FROM runs WHERE id=?::text::uuid", id).Row().Scan(&idle); err != nil {
 			return err
 		}
-		return tx.Exec(`INSERT INTO audit_events
+		if idle {
+			updates["state"] = "CANCELLED"
+			updates["cancelled_at"] = at
+			result.State = "CANCELLED"
+		}
+		if err := tx.Table("runs").Where("id = ?", id).Updates(updates).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO audit_events
 		    (id, run_id, actor_type, actor_id, event_type, state_version)
 		    VALUES (gen_random_uuid(), ?::text::uuid, 'user', ?, 'CANCEL_REQUESTED', ?)`,
-			id, owner, result.StateVersion).Error
+			id, owner, result.StateVersion).Error; err != nil {
+			return err
+		}
+		if idle {
+			return tx.Exec(`INSERT INTO audit_events(id,run_id,actor_type,actor_id,event_type,state_version)
+		    VALUES(gen_random_uuid(),?::text::uuid,'system','idle-cancellation','RUN_CANCELLED',?)`, id, result.StateVersion).Error
+		}
+		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	return result, err
 }

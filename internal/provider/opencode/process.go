@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -75,12 +76,15 @@ func Run(ctx context.Context, binary, workspace, model, prompt string, env []str
 		runErr = errors.Join(runErr, stopGroup(group))
 	case <-ctx.Done():
 		killErr := signalGroup(group, syscall.SIGKILL)
-		runErr = errors.Join(ctx.Err(), killErr)
 		select {
 		case <-done:
-			runErr = errors.Join(runErr, stopGroup(group))
+			stopErr := waitGroupStopped(group)
+			runErr = ctx.Err()
+			if stopErr != nil {
+				runErr = errors.Join(runErr, killErr, stopErr)
+			}
 		case <-time.After(3 * time.Second):
-			return Result{}, errors.Join(runErr, ErrStopUnconfirmed)
+			return Result{}, errors.Join(ctx.Err(), killErr, ErrStopUnconfirmed)
 		}
 	}
 
@@ -110,9 +114,15 @@ func signalGroup(group int, sig syscall.Signal) error {
 }
 
 func stopGroup(group int) error {
-	if err := signalGroup(group, syscall.SIGKILL); err != nil {
-		return err
+	signalErr := signalGroup(group, syscall.SIGKILL)
+	stopErr := waitGroupStopped(group)
+	if stopErr == nil {
+		return nil
 	}
+	return errors.Join(signalErr, stopErr)
+}
+
+func waitGroupStopped(group int) error {
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {
@@ -120,7 +130,42 @@ func stopGroup(group int) error {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	// Some init implementations defer reaping orphaned grandchildren. A zombie
+	// cannot execute or write, but kill(0) still reports its process group. Only
+	// accept an independently inspected group consisting entirely of zombies;
+	// permission errors or an incomplete process listing remain unconfirmed.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-axo", "pgid=,stat=").Output()
+	if err == nil && onlyZombies(out, group) {
+		return nil
+	}
+	// The last member may have exited while ps took its snapshot.
+	if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {
+		return nil
+	}
 	return ErrStopUnconfirmed
+}
+
+func onlyZombies(list []byte, group int) bool {
+	found := false
+	for _, line := range strings.Split(strings.TrimSpace(string(list)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return false
+		}
+		id, err := strconv.Atoi(fields[0])
+		if err != nil {
+			return false
+		}
+		if id == group {
+			found = true
+			if !strings.HasPrefix(fields[1], "Z") {
+				return false
+			}
+		}
+	}
+	return found
 }
 
 const maxStreamBytes = 1 << 20

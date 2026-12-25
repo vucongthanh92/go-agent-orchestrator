@@ -1,5 +1,10 @@
 # Data model, API and contracts
 
+For the implemented local team API, migrations and executable fixture flow,
+see [the full-flow runbook](full-flow.md). The broader contracts below also
+describe future general-purpose runtime and artifact-storage capabilities;
+[progress and limits](progress-through-m5.md) distinguish those from current code.
+
 ## 1. Persistence plan (M2+)
 
 The Go API and worker use GORM 2 with its PostgreSQL driver. Use GORM

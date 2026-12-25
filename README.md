@@ -25,7 +25,7 @@ These results do not establish sandbox containment or live OpenCode cancellation
 
 ## M2 PostgreSQL worker
 
-Apply migrations 000001 and 000002 to a disposable PostgreSQL schema. Set
+Apply all `migrations/*.up.sql` in filename order to a disposable PostgreSQL schema. Set
 `DATABASE_URL` in the environment and point its `search_path` at that schema.
 
 ```sh
@@ -40,13 +40,13 @@ lease stays reserved for reconciliation.
 
 To run the PostgreSQL integration test, seed a fresh
 `m2_go_worker_check_*` schema with `migrations/tests/run_leases_seed.sql`
-after applying both migrations. Set `WORKER_TEST_DATABASE_URL` to that schema
+after applying all migrations. Set `WORKER_TEST_DATABASE_URL` to that schema
 and run `go test ./internal/store/postgres -run TestWorkerPostgresLifecycle -count=1`.
 The test consumes the two seeded runs and deliberately expires the second lease.
 
 ## M2 local task intake API
 
-Apply migrations 000001 through 000003, then configure `DATABASE_URL`,
+Apply all migrations, then configure `DATABASE_URL`, `API_AUTH_MODE=development`,
 `API_PROJECT_ID`, `API_OWNER_ID`, and `API_TOKEN`. The token must be at least
 32 bytes. The project must be enabled and have a policy revision, and the
 configured owner must exist. Run `go run ./cmd/api` to listen on
@@ -59,7 +59,25 @@ A matching replay returns the original `202` receipt. Reusing the key for
 a different request returns `409`. The API stores the request and queues
 its first run atomically. Callers supply an already-resolved commit ID.
 
-For the integration test, apply the three migrations in a fresh
+For the integration test, apply all migrations in a fresh
 `m2_intake_check_*` schema, load `migrations/tests/run_leases_seed.sql`,
 and point `INTAKE_TEST_DATABASE_URL` at that schema. Run
 `go test -race ./internal/httpapi -run TestPostgresIntakeIdempotency -count=1`.
+
+## Team API and full flow through M5
+
+Use `API_AUTH_MODE=team` for persisted bearer credentials, project membership,
+owner approvals, quota and usage tracking. Trusted local administrators bootstrap
+a team with `cmd/team-admin` and enroll members with `cmd/team-member`; members
+do not configure their own OpenCode runtime. Tokens expire after 24 hours and
+are stored as digests. Keep bootstrap output private.
+
+The runnable workflow uses the explicit `duplicate-credit-v1` synthetic fixture:
+intake → plan approval → test approval → independent Go test/race/vet → review
+→ publish approval → draft PR. `cmd/worker --fixture-workflow` never executes
+ticket text or arbitrary repository code. The OpenCode adapter remains a separate
+opt-in; the default team workflow makes no model calls.
+
+See the [full-flow runbook](docs/full-flow.md) for commands, API payloads and
+the validation matrix, and [progress and limits](docs/progress-through-m5.md)
+for the exact supported scope. PR #24 remains subject to owner review and merge.
