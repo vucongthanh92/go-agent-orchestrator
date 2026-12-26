@@ -1,0 +1,15 @@
+:root {
+  --canvas: #faf7f2;
+  --surface: #fffdf9;
+  --subtle: #f2ece1;
+  --ink: #28251f;
+  --muted: #6a6257;
+  --line: #dfd7c8;
+  --accent: #9e472a;
+  --accent-soft: #f5e9df;
+  --olive: #3f6212;
+  --olive-soft: #eef3e6;
+  --sans: 'Inter Variable', system-ui, sans-serif;
+  --serif: 'Newsreader Variable', Georgia, serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}

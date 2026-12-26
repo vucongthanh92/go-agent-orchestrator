@@ -62,9 +62,10 @@ environment. An image update is not permission to reset user data or repeat DDL.
    against the installed CLI contract; do not copy host auth/HOME or inject
    general DB/GitHub secrets into the runner to get it working.
 3. M6 local appliance packaging and operational acceptance.
-4. Local web UI: wait for the owner's UI documents before implementation.
-   Existing Orca research is reference only and does not authorize scaffolding
-   the frontend or finalizing its requirements.
+4. Local web UI: the owner supplied Warm Editorial references and approved the
+   React foundation in issue #34. See [web scope](web/foundation.md). The current
+   preview is read-only; full API UI and appliance work are separate slices.
+   Orca remains a reference, not a specification or authorization to copy code.
 
 ## Orca research for the later UI
 

@@ -1,0 +1,176 @@
+# Học React qua go-agent-orchestrator
+
+Bạn không cần học toàn bộ React trước khi bắt đầu. Mỗi bước dưới đây gắn một
+khái niệm với code đang chạy, một bài tập nhỏ và cách kiểm tra. Code/identifier
+vẫn dùng tiếng Anh; phần giải thích này dùng tiếng Việt để dễ trao đổi.
+
+## 0. Chạy và nhìn thấy kết quả
+
+Đọc [web/README.md](../../web/README.md), cài dependencies rồi chạy `npm run dev`
+trong `web/`. Mở địa chỉ Vite in ra. Đây là **preview chỉ đọc**: không cần token,
+PostgreSQL hay model. Các nút approval bị khóa có chủ đích.
+
+Thử chỉnh `--accent` trong `src/styles/tokens.css`. Giao diện thay đổi ngay qua
+hot reload. Đây chỉ là thay đổi hiển thị, không thay đổi quyền hay trạng thái run.
+
+## 1. Component và JSX: nhìn UI như cây hàm
+
+Bắt đầu từ `web/src/main.tsx`, rồi đọc `app/App.tsx` và `app/AppShell.tsx`.
+
+- Component là một hàm trả về mô tả giao diện bằng JSX.
+- `<AppShell />` là component của chúng ta; `<main>` là phần tử HTML.
+- JSX trông giống HTML nhưng là cú pháp của JavaScript/TypeScript: dùng
+  `className`, biểu thức trong `{...}`, và đóng các thẻ.
+- `createRoot` gắn cây React vào `<div id="root">` trong `index.html`.
+- `StrictMode` giúp phát hiện một số lỗi khi phát triển; đừng dựa vào việc một
+  render/effect chỉ chạy một lần để thực hiện side effect quan trọng.
+
+Cây chính:
+
+```text
+main.tsx
+  AppProviders (query cache)
+    BrowserRouter (URL)
+      App (chọn route)
+        AppShell (header, navigation, main)
+          Outlet (page tương ứng URL)
+```
+
+**Bài tập:** đổi câu mô tả trong `OverviewPage.tsx`. Xác định phần nào là JSX,
+phần nào là chuỗi và phần nào là component được tái sử dụng.
+
+## 2. Props và TypeScript: dữ liệu đi từ cha xuống con
+
+Đọc `components/PipelineStep.tsx` và `features/runs/types.ts`.
+
+`PipelineStep` nhận `step` và `order` qua props. `RunPage` sở hữu danh sách và
+truyền từng phần tử xuống. `PreviewStep` mô tả các field mà component cần;
+TypeScript giúp phát hiện sai tên/sai kiểu khi viết code.
+
+**Điểm cần nhớ:** type không kiểm chứng JSON ngoài mạng và không cấp quyền.
+`PreviewRun` là view model giả lập, không phải DTO mà backend đã cam kết.
+
+**Bài tập:** thêm một mô tả ngắn vào một bước trong `features/runs/preview.ts`.
+Sau đó thử truyền `order="first"` thay vì số để quan sát typecheck báo lỗi;
+hoàn tác lỗi trước khi chạy các kiểm tra cuối.
+
+## 3. Render danh sách và trạng thái hiển thị
+
+Đọc `.map(...)` trong `RunPage.tsx` và `StatusBadge.tsx`.
+
+- `.map` biến dữ liệu thành các component.
+- `key={step.id}` giúp React nhận diện phần tử ổn định khi danh sách thay đổi.
+  Số thứ tự hiển thị có thể dùng index; danh tính phần tử nên dùng ID.
+- `StepState` là union type, nên badge phải xử lý các giá trị đã khai báo.
+- Text của badge giải thích ý nghĩa; màu sắc không phải tín hiệu duy nhất.
+
+**Bài tập:** thay nhãn của trạng thái `queued`, kiểm tra cả nội dung và cách xuống
+hàng trên màn hình nhỏ. Không tự thêm trạng thái "approved" giả cho tiện demo.
+
+## 4. useState: state cục bộ, không phải state của server
+
+Đọc `components/GovernanceInspector.tsx`.
+
+`explanationOpen` chỉ quyết định đoạn giải thích có hiện hay không. Khi click,
+`setExplanationOpen(open => !open)` tính trạng thái mới từ giá trị trước đó.
+React render lại giao diện tương ứng; không cần dùng `querySelector` để đổi DOM.
+`useId` tạo liên kết ổn định giữa button và nội dung qua `aria-controls`.
+
+Đừng chỉnh props trực tiếp hoặc coi mutation dữ liệu là cách render. Đặc biệt,
+**không tăng `state_version` hoặc mở khóa approval trong React**. Những giá trị
+đó phải đến từ Go API sau khi xác thực và ghi transaction thành công.
+
+**Bài tập:** dùng bàn phím để mở/đóng giải thích; kiểm tra `aria-expanded` trong
+DevTools. Quan sát không có request approval trong Network.
+
+## 5. Router: URL cũng là một phần của giao diện
+
+Đọc `app/App.tsx`, `AppShell.tsx` và `pages/RunPage.tsx`.
+
+- `Routes`/`Route` chọn page theo URL.
+- `NavLink` cho navigation có trạng thái active; `Link` thay đổi URL trong app.
+- `Outlet` là chỗ page con xuất hiện trong layout chung.
+- `useParams` đọc `runId`; ID không tồn tại phải có giao diện not-found.
+- Go cần SPA fallback để reload URL sâu vẫn tải được ứng dụng.
+
+**Bài tập:** mở trực tiếp `/runs/preview-credit-01`, rồi thử `/runs/unknown`.
+Đọc vì sao missing JavaScript và `/v1/...` không được trả về HTML của SPA.
+
+## 6. Query state: loading / error / data
+
+Đọc `features/runs/usePreviewRun.ts`, `preview.ts` và `app/AppProviders.tsx`.
+
+`useQuery` quản lý trạng thái bất đồng bộ. `queryKey` phân biệt dữ liệu theo
+nguồn và ID. Hiện tại `getPreviewRun` chỉ trả fixture qua Promise, **không gọi
+HTTP**. Cách tách adapter này giúp bài sau thay bằng client API mà không viết
+fetch lặp lại trong từng card.
+
+`RunPage` xử lý `isPending`, `isError`, rồi mới dùng `data`. Không dùng dữ liệu
+mẫu làm fallback âm thầm khi API thật thất bại. `QueryClient` được tạo một lần
+cho mỗi app qua lazy `useState`, không tạo lại cache trong mỗi render.
+
+**Bài tập:** đọc test unknown-ID; giải thích vì sao trang đó không xuất hiện nút
+approval. Việc cache dữ liệu không biến browser thành nguồn quyết định trạng thái.
+
+## 7. CSS Modules và design tokens
+
+`tokens.css` chứa màu/font dùng chung; `global.css` chứa nền tảng. Mỗi component
+nhập CSS Module riêng; `styles.stepCard` được build thành class có scope.
+
+**Bài tập:** chỉnh padding một pipeline card trong `Workspace.module.css`, rồi
+so sánh desktop/mobile. Giữ focus ring, disabled state, chữ đủ đọc và không gây
+cuộn ngang. Font đã được phục vụ local để app không phụ thuộc CDN khi chạy.
+
+## 8. useEffect chỉ khi cần đồng bộ với bên ngoài
+
+Trong `AppShell`, effect đưa focus tới nội dung chính sau khi chuyển route.
+Đây là tương tác với DOM bên ngoài render. `useRef` giữ DOM reference và pathname
+trước đó mà không tạo thêm render.
+
+Không thêm effect chỉ để tính giá trị có thể tính từ props, hay để sao chép
+query data vào một state thứ hai. Với dữ liệu server, dùng query layer đã thống
+nhất; với approval, dùng mutation được thiết kế riêng ở milestone sau.
+
+## 9. Kiểm thử hành vi người dùng
+
+Đọc `app/App.test.tsx`:
+
+- Chọn element bằng role/tên dễ tiếp cận thay vì class CSS nội bộ.
+- Click navigation và chờ nội dung bất đồng bộ xuất hiện.
+- Chứng minh nút authority bị khóa và không có fetch khi dùng preview.
+- Lỗi/not-found phải được nhìn thấy, không biến thành dữ liệu thành công giả.
+
+`web/e2e/workspace.spec.ts` chạy Chromium thật trên **Go server đã embed assets**,
+bao gồm reload deep link, mobile, thiếu asset/API và kiểm tra không có request
+ra CDN hoặc `/v1` từ preview. Nó không dùng database/model thật.
+
+**Bài tập:** thêm một kiểm tra hành vi cho thay đổi UI nhỏ của bạn. Đừng sửa test
+chỉ để bỏ qua lỗi hoặc để cho phép approval giả.
+
+## 10. Từ source đến Go binary
+
+```text
+.tsx / CSS / fonts -> Vite -> web/dist -> go:embed -> Go binary
+```
+
+Node chỉ cần để phát triển/build. Ordinary Go build không có tag `webassets`
+vẫn hoạt động mà không cần Node hoặc dist. Khi build có tag, phải build frontend
+trước. Không commit `node_modules` hoặc dist để chữa lỗi thứ tự build.
+
+## Cách chúng ta sẽ làm các bài tiếp theo
+
+Mỗi slice nên có: **khái niệm -> file thật -> thay đổi nhỏ -> kiểm tra -> giải
+thích lại bằng lời của bạn**. Ví dụ tiếp theo là authenticated read-only run data,
+sau khi thống nhất auth/client và các API còn thiếu. Approval là một slice riêng,
+phải giữ version/digest/owner checks và xử lý409 bằng tải lại + review lại.
+
+Tự kiểm tra trước khi kết thúc một bài:
+
+1. Tôi chỉ ra được component cha, props và dữ liệu/state thuộc về ai chưa?
+2. Tôi giải thích được vì sao frontend chưa có authority để đổi trạng thái run chưa?
+3. Tôi đã chạy `npm run check` và kiểm tra browser cho thay đổi tương ứng chưa?
+4. Tôi có vô tình đưa token vào `VITE_*`, fixture, storage hoặc log không?
+
+Tài liệu gốc: [React Learn](https://react.dev/learn),
+[Thinking in React](https://react.dev/learn/thinking-in-react),
+[TypeScript với React](https://react.dev/learn/typescript).
