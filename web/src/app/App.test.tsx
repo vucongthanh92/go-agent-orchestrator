@@ -42,12 +42,17 @@ describe('read-only workspace', () => {
     expect(screen.queryByRole('button', { name: 'Approve plan' })).not.toBeInTheDocument()
   })
 
-  it('keeps learning and unimplemented settings clearly separated', async () => {
+  it('removes learning from navigation and keeps settings a placeholder', async () => {
     const user = userEvent.setup()
-    renderApp('/learn')
-    expect(screen.getByText('docs/web/react-learning.vi.md')).toBeVisible()
+    renderApp()
+    expect(screen.queryByRole('link', { name: 'Learning React' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Policy & access' }))
     expect(screen.getByText(/does not load tokens, edit policy/)).toBeVisible()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('does not expose the removed learning route', () => {
+    renderApp('/learn')
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   })
 })

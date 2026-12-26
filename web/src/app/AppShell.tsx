@@ -5,9 +5,9 @@ import styles from './AppShell.module.css'
 
 const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
+  { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
   { to: '/runs/preview-credit-01', label: 'Runs & gates', icon: 'pipeline' },
   { to: '/settings', label: 'Policy & access', icon: 'settings' },
-  { to: '/learn', label: 'Learning React', icon: 'book' },
 ] as const
 
 export function AppShell() {

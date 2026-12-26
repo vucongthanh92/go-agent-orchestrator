@@ -13,10 +13,15 @@ export function OverviewPage() {
           <br />
           <em>clear checkpoints.</em>
         </h1>
-        <p>Explore a read-only run while we prepare the authenticated connection to the Go API.</p>
-        <Link className={styles.primaryLink} to={`/runs/${previewRun.id}`}>
-          Explore the run preview <Icon name="arrow" />
+        <p>Create a demo task and walk through the workflow using synthetic data.</p>
+        <Link className={styles.primaryLink} to="/demo">
+          Start interactive demo <Icon name="arrow" />
         </Link>
+        <p>
+          <Link className={styles.inlineLink} to={`/runs/${previewRun.id}`}>
+            Explore the run preview
+          </Link>
+        </p>
       </header>
       <section aria-labelledby="workspace-heading">
         <div className={styles.sectionHeading}>
@@ -47,17 +52,6 @@ export function OverviewPage() {
             <p>Planner proposal · awaiting owner review</p>
           </div>
           <Icon name="arrow" />
-        </Link>
-      </section>
-      <section className={styles.nextSteps} aria-labelledby="next-heading">
-        <p className={styles.eyebrow}>Build it, understand it</p>
-        <h2 id="next-heading">Small components. Visible boundaries.</h2>
-        <p>
-          The shell introduces components, props, routes and query state. The Go backend continues
-          to own every approval and execution decision.
-        </p>
-        <Link className={styles.inlineLink} to="/learn">
-          Start the React learning path <Icon name="arrow" />
         </Link>
       </section>
     </div>

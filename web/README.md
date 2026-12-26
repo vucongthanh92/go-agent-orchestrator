@@ -106,3 +106,11 @@ API request/DTO/auth work belongs to the next explicitly scoped slice.
 
 Recorded results and the existing repository-wide runtime-test blocker are in
 [web validation](../docs/web/validation.md).
+
+## Interactive mock workflow
+
+Open `/demo` after `npm run dev`, or select **Start interactive demo** on the
+workspace home. Create a synthetic task, confirm plan/test gates, simulate each
+execution step and preview a draft. Reset/cancel are local-only. Reloading or
+leaving the page clears state. No API or model requests are made.
+See the [localhost walkthrough](../docs/web/local-demo.md).

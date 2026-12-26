@@ -174,3 +174,23 @@ Tự kiểm tra trước khi kết thúc một bài:
 Tài liệu gốc: [React Learn](https://react.dev/learn),
 [Thinking in React](https://react.dev/learn/thinking-in-react),
 [TypeScript với React](https://react.dev/learn/typescript).
+
+## 11. State machine với useReducer — interactive demo
+
+**Khái niệm:** Khi nhiều nút thay đổi cùng một workflow, `useReducer` gom quy tắc
+chuyển trạng thái vào một hàm thuần. `dispatch({ type: 'advance' })` diễn tả ý định;
+reducer trả về state mới, không gọi API hay thực hiện side effect.
+
+**File thực tế:** `web/src/features/demo/model.ts` định nghĩa state/action/reducer.
+`web/src/pages/DemoPage.tsx` dùng `useReducer`, controlled input cho title/project
+và `useState` riêng cho checkbox xác nhận. Mỗi gate reset checkbox để người dùng
+xác nhận lại; toàn bộ thao tác đều là mô phỏng, không phải approval thật.
+
+**Bài tập:** thêm một project giả vào dropdown hoặc sửa nội dung giải thích của
+một checkpoint. Sau đó thử hủy run và reset. Không biến nút demo thành API call.
+
+**Kiểm tra:** chạy `npm run check` và `npm run test:e2e` trong `web/`. Trên
+`/demo`, duyệt tuần tự các gate; sau reload phải quay về form tạo task. Đọc
+`DemoPage.test.tsx` và `e2e/demo.spec.ts` để thấy test kiểm tra điều này thế nào.
+
+Xem [hướng dẫn chạy localhost và walkthrough](local-demo.md).
