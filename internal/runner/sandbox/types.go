@@ -13,11 +13,13 @@ var ErrBusy = errors.New("sandbox lifecycle is owned by another process")
 var ErrOutputLimit = errors.New("sandbox output limit exceeded")
 
 type Limits struct {
-	CPUs           int
-	MemoryBytes    int64
-	WorkspaceBytes int64
-	PIDs           int
-	Timeout        time.Duration
+	// ExecutableWorkspace is explicit opt-in for compiled-code verification.
+	ExecutableWorkspace bool
+	CPUs                int
+	MemoryBytes         int64
+	WorkspaceBytes      int64
+	PIDs                int
+	Timeout             time.Duration
 }
 
 func DefaultLimits() Limits {
@@ -28,6 +30,9 @@ type Job struct {
 	ID    string
 	Files map[string][]byte
 	Argv  []string
+	// ExportPaths optionally selects input files to snapshot, excluding build caches.
+	// Empty retains the complete-workspace export used by existing callers.
+	ExportPaths []string
 	// OnOutput is a trusted, prompt-returning consumer, e.g. a JSON decoder.
 	// It receives stdout only; callers must treat it as untrusted data.
 	OnOutput func([]byte)

@@ -51,6 +51,14 @@ run_case() {
   cleanup
 }
 
+case "${TEST_CASE:-all}" in
+ cancel-live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveCancellation; exit ;;
+ safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
+ live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
+ all) ;;
+ *) echo "TEST_CASE must be all, live, cancel-live or safety" >&2; exit 2 ;;
+esac
+
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
 run_case agent_orchestrator_test_intake_ INTAKE_TEST_DATABASE_URL ./internal/httpapi TestPostgresIntakeIdempotency
 run_case agent_orchestrator_test_worker_ WORKER_TEST_DATABASE_URL ./internal/store/postgres TestWorkerPostgresLifecycle
@@ -64,3 +72,9 @@ run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal
 run_case agent_orchestrator_test_http_ TEAM_HTTP_TEST_DATABASE_URL ./internal/httpapi TestTeamHTTPIsolation
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableFullFlow
 run_case agent_orchestrator_test_fullflow_tamper_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestChangedPRHeadInvalidatesEvidence
+
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow
+
+run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety
+
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveCancellation

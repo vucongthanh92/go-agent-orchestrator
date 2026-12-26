@@ -11,6 +11,7 @@ import (
 )
 
 type EvidenceStore interface {
+	LiveOperations(context.Context, string, string, string) ([]task.RuntimeOperation, error)
 	Events(context.Context, string, string, string, string) (task.AuditPage, error)
 	Evidence(context.Context, string, string, string) (task.Evidence, error)
 	Artifacts(context.Context, string, string, string) ([]task.Artifact, error)
@@ -18,7 +19,7 @@ type EvidenceStore interface {
 }
 
 func registerEvidence(mux *http.ServeMux, store EvidenceStore, project, owner, token string) {
-	for _, kind := range []string{"events", "evidence", "artifacts", "proposal"} {
+	for _, kind := range []string{"events", "evidence", "artifacts", "proposal", "operations"} {
 		mux.HandleFunc("GET /v1/runs/{id}/"+kind, func(w http.ResponseWriter, r *http.Request) {
 			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 				writeJSON(w, 401, map[string]string{"error": "unauthorized"})
@@ -33,6 +34,8 @@ func registerEvidence(mux *http.ServeMux, store EvidenceStore, project, owner, t
 			var result any
 			var err error
 			switch kind {
+			case "operations":
+				result, err = store.LiveOperations(ctx, project, owner, r.PathValue("id"))
 			case "events":
 				result, err = store.Events(ctx, project, owner, r.PathValue("id"), r.URL.Query().Get("cursor"))
 			case "evidence":

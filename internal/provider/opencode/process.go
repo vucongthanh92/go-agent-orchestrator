@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -23,9 +24,10 @@ type Event struct {
 	Type      string `json:"type"`
 	SessionID string `json:"sessionID"`
 	Part      struct {
-		Text   string   `json:"text"`
-		Reason string   `json:"reason"`
-		Cost   *float64 `json:"cost"`
+		Text   string          `json:"text"`
+		Reason string          `json:"reason"`
+		Cost   *float64        `json:"cost"`
+		Tokens json.RawMessage `json:"tokens"`
 	} `json:"part"`
 	Error struct {
 		Type string `json:"type"`
@@ -43,6 +45,10 @@ type Result struct {
 // isolation, and quarantine the workspace on ErrStopUnconfirmed.
 // onEvent, if set, must return promptly and may cancel ctx.
 func Run(ctx context.Context, binary, workspace, model, prompt string, env []string, onEvent func(Event)) (Result, error) {
+	return runWithAgent(ctx, binary, workspace, model, prompt, "", env, onEvent)
+}
+
+func runWithAgent(ctx context.Context, binary, workspace, model, prompt, agentID string, env []string, onEvent func(Event)) (Result, error) {
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(workspace) {
 		return Result{}, errors.New("OpenCode binary and workspace must be absolute paths")
 	}
@@ -56,15 +62,40 @@ func Run(ctx context.Context, binary, workspace, model, prompt string, env []str
 	if err != nil {
 		return Result{}, err
 	}
+	if agentID != "" {
+		args = append(args[:len(args)-2], "--agent", agentID, "--", prompt)
+	}
 	stream := eventStream{onEvent: onEvent}
+	stopped, runErr := supervise(ctx, binary, workspace, args, env, &stream)
+	result := stream.result
+	result.Stopped = stopped
+	if ctx.Err() != nil || runErr != nil {
+		return result, errors.Join(ctx.Err(), runErr, stream.err)
+	}
+	if stream.err != nil {
+		return result, stream.err
+	}
+	if len(stream.pending) != 0 {
+		return result, errors.New("OpenCode returned an incomplete JSON line")
+	}
+	if !stream.finished {
+		return result, errors.New("OpenCode returned no successful terminal step")
+	}
+	return result, nil
+}
+
+func supervise(ctx context.Context, binary, workspace string, args, env []string, stdout io.Writer) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return true, err
+	}
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = workspace
 	cmd.Env = append([]string{}, env...)
-	cmd.Stdout = &stream
+	cmd.Stdout = stdout
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
-		return Result{}, fmt.Errorf("start OpenCode: %w", err)
+		return true, fmt.Errorf("start OpenCode: %w", err)
 	}
 	group := cmd.Process.Pid
 	done := make(chan error, 1)
@@ -84,25 +115,11 @@ func Run(ctx context.Context, binary, workspace, model, prompt string, env []str
 				runErr = errors.Join(runErr, killErr, stopErr)
 			}
 		case <-time.After(3 * time.Second):
-			return Result{}, errors.Join(ctx.Err(), killErr, ErrStopUnconfirmed)
+			return false, errors.Join(ctx.Err(), killErr, ErrStopUnconfirmed)
 		}
 	}
 
-	result := stream.result
-	result.Stopped = !errors.Is(runErr, ErrStopUnconfirmed)
-	if ctx.Err() != nil || runErr != nil {
-		return result, errors.Join(ctx.Err(), runErr, stream.err)
-	}
-	if stream.err != nil {
-		return result, stream.err
-	}
-	if len(stream.pending) != 0 {
-		return result, errors.New("OpenCode returned an incomplete JSON line")
-	}
-	if !stream.finished {
-		return result, errors.New("OpenCode returned no successful terminal step")
-	}
-	return result, nil
+	return !errors.Is(runErr, ErrStopUnconfirmed), errors.Join(ctx.Err(), runErr)
 }
 
 func signalGroup(group int, sig syscall.Signal) error {

@@ -27,7 +27,7 @@ type Publication struct {
 
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// PublishFixture publishes only the verified built-in fixture. The durable
+// PublishFixture publishes verified built-in or live-generated synthetic fixtures. The durable
 // operation and branch are bound to a run. Existing refs are never overwritten.
 func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api github.API) (string, error) {
 	if !repoPattern.MatchString(repository) || api == nil {
@@ -54,11 +54,12 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 			BaseSHA      string
 			CandidateSHA string
 			TestsDigest  string
+			PlanDigest   string
 			TargetBranch string
 			CanonicalURL string
 			Evidence     json.RawMessage
 		}
-		if err := db.Table("runs").Select("runs.id,runs.state,runs.base_sha,runs.candidate_sha,runs.tests_digest,projects.target_branch,projects.canonical_url,run_verifications.evidence").
+		if err := db.Table("runs").Select("runs.id,runs.state,runs.base_sha,runs.candidate_sha,runs.tests_digest,runs.plan_digest,projects.target_branch,projects.canonical_url,run_verifications.evidence").
 			Joins("JOIN projects ON projects.id=runs.project_id").
 			Joins("JOIN run_verifications ON run_verifications.run_id=runs.id AND run_verifications.candidate_sha=runs.candidate_sha AND run_verifications.tests_digest=runs.tests_digest AND run_verifications.passed").
 			Where("runs.id=? AND runs.state IN ('PUBLISHING','PR_CREATED') AND runs.cancel_requested_at IS NULL", runID).
@@ -72,15 +73,40 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 		if run.CanonicalURL != "https://github.com/"+repository {
 			return ErrForbidden
 		}
-		var report workflow.DemoReport
-		_, expectedTests := workflow.FixtureContract()
-		if json.Unmarshal(run.Evidence, &report) != nil || report.State != "READY_FOR_PR" || report.Candidate != run.CandidateSHA ||
-			!report.Stopped || report.Review != "PASS" || report.Candidate != workflow.FixtureCandidateDigest() || report.Acceptance != expectedTests || run.TestsDigest != expectedTests {
-			return errors.New("invalid fixture evidence")
+		candidateFiles := workflow.FixtureCandidate()
+		branch := "issue/25/fixture-" + runID
+		var saved struct{ Bundle []byte }
+		liveErr := db.Table("live_workflows").Where("run_id=?", runID).Take(&saved).Error
+		if liveErr == nil {
+			var b, proof workflow.LiveBundle
+			if json.Unmarshal(saved.Bundle, &b) != nil || json.Unmarshal(run.Evidence, &proof) != nil || liveDigest(b) != liveDigest(proof) || workflow.ValidateLiveBundle(b) != nil || b.CandidateDigest != run.CandidateSHA || b.TestsDigest != run.TestsDigest || b.PlanDigest != run.PlanDigest || !b.Verified || b.Review == nil || b.Review.Verdict != "approved" || len(b.Checks) < 2 || !b.Checks[0].Regression || !b.Checks[0].Stopped || !b.Checks[len(b.Checks)-1].Passed || !b.Checks[len(b.Checks)-1].Stopped {
+				return errors.New("invalid live evidence")
+			}
+			for _, finding := range b.Review.Findings {
+				if finding.Severity == "high" || finding.Severity == "critical" {
+					return errors.New("blocking live finding")
+				}
+			}
+			var err error
+			candidateFiles, err = workflow.LiveCandidateFiles(b)
+			if err != nil {
+				return err
+			}
+			branch = "issue/31/fixture-" + runID
+		} else if errors.Is(liveErr, gorm.ErrRecordNotFound) {
+			var report workflow.DemoReport
+			_, expectedTests := workflow.FixtureContract()
+			if json.Unmarshal(run.Evidence, &report) != nil || report.State != "READY_FOR_PR" || report.Candidate != run.CandidateSHA ||
+				!report.Stopped || report.Review != "PASS" || report.Candidate != workflow.FixtureCandidateDigest() || report.Acceptance != expectedTests || run.TestsDigest != expectedTests {
+				return errors.New("invalid fixture evidence")
+			}
+		} else {
+			return liveErr
 		}
+
 		if err := db.Exec(`INSERT INTO publication_operations(run_id,repository,branch,base_sha,candidate_sha)
 		    VALUES(?::text::uuid,?,?,?,?) ON CONFLICT(run_id) DO NOTHING`,
-			runID, repository, "issue/25/fixture-"+runID, run.BaseSHA, run.CandidateSHA).Error; err != nil {
+			runID, repository, branch, run.BaseSHA, run.CandidateSHA).Error; err != nil {
 			return err
 		}
 		var operation Publication
@@ -151,7 +177,7 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 		}
 		if operation.CommitSHA == "" {
 			var tree []map[string]string
-			for path, content := range workflow.FixtureCandidate() {
+			for path, content := range candidateFiles {
 				tree = append(tree, map[string]string{"path": "testdata/published/" + runID + "/" + path, "mode": "100644", "type": "blob", "content": content})
 			}
 			var created struct{ SHA string }
@@ -210,7 +236,11 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 			var pr struct {
 				HTMLURL string `json:"html_url"`
 			}
-			body := fmt.Sprintf("Synthetic fixture verified by independent Go checks.\n\nRun %s\nCandidate manifest %s\nAcceptance %s\n\nRefs #25", runID, run.CandidateSHA, run.TestsDigest)
+			issue := 25
+			if liveErr == nil {
+				issue = 31
+			}
+			body := fmt.Sprintf("Synthetic fixture verified by independent Go checks.\n\nRun %s\nCandidate manifest %s\nAcceptance %s\n\nRefs #%d", runID, run.CandidateSHA, run.TestsDigest, issue)
 			if err := api.Call(ctx, "POST", root+"/pulls", map[string]any{"title": "Synthetic full-flow verification " + runID, "body": body, "head": operation.Branch, "base": run.TargetBranch, "draft": true}, &pr); err != nil {
 				return err
 			}

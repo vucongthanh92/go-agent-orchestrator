@@ -193,3 +193,18 @@ func TestRecoveryDistinguishesReservationFromCreationIntent(t *testing.T) {
 		})
 	}
 }
+
+func TestExportSelectionRejectsUnsafePathsBeforeEngine(t *testing.T) {
+	for _, paths := range [][]string{{"../escape"}, {"/etc/passwd"}, {"credit.go", "credit.go"}, {"missing"}, {".git/config"}} {
+		m, err := New(filepath.Join(t.TempDir(), "journal"), "/bin/false", "sha256:"+strings.Repeat("a", 64), DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		m.call = func(context.Context, []byte, int, func([]byte), ...string) ([]byte, error) { calls++; return nil, nil }
+		r, err := m.Run(t.Context(), Job{ID: "export", Files: map[string][]byte{"credit.go": []byte("fixture")}, Argv: []string{"/bin/true"}, ExportPaths: paths})
+		if err == nil || !r.Stopped || calls != 0 {
+			t.Fatalf("unsafe export reached engine: %v %+v calls=%d", err, r, calls)
+		}
+	}
+}

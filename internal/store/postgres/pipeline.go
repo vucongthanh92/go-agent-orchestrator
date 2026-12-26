@@ -59,7 +59,7 @@ func (p FixturePipeline) Execute(ctx context.Context, claim worker.Claim) (strin
 		return "", err
 	}
 	var request task.Intake
-	if json.Unmarshal(payload, &request) != nil || request.FixtureID != "duplicate-credit-v1" {
+	if json.Unmarshal(payload, &request) != nil || request.FixtureID != "duplicate-credit-v1" || request.Runtime != "" {
 		return "NEEDS_HUMAN", nil
 	}
 	plan, tests := workflow.FixtureContract()

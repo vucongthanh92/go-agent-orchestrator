@@ -169,3 +169,12 @@ checks:
 ```
 
 Configuration validation must deny unknown unsafe fields; path patterns are canonicalized relative to workspace, reject escapes/symlinks; argv allowlist is curated, not derived from issue text. Tests may execute arbitrary code, so sandbox restrictions apply to test executor too. System-level security minimums override project settings; members cannot relax them. Secrets supplied via private credential mechanism, separate from this config.
+
+## Live synthetic workflow persistence (issue #31)
+
+Migration12 adds `live_workflows` and `live_operations`. The former stores the
+actual approved plan/tests/config and candidate snapshot; the latter records
+STARTED before model/container submission, fence-bound completion, native session
+identity, logical delegation and reported usage. The live READY trigger requires
+complete matching evidence beyond the generic verification row. See the
+[live runbook](opencode-live-workflow.md) for lease/cancellation and usage semantics.
