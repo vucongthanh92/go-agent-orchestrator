@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { WorkspaceSwitcher } from '../features/workspace/WorkspaceSwitcher'
+import { useWorkspace } from '../features/workspace/useWorkspace'
 import { Icon } from '../components/Icon'
 import styles from './AppShell.module.css'
 
 const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
+  { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
+  { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
   { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
   { to: '/runs/preview-credit-01', label: 'Runs & gates', icon: 'pipeline' },
   { to: '/settings', label: 'Policy & access', icon: 'settings' },
@@ -12,6 +16,7 @@ const navigation = [
 
 export function AppShell() {
   const { pathname } = useLocation()
+  const { query } = useWorkspace()
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
   // Move keyboard/screen-reader focus after navigation, not on initial load.
@@ -36,7 +41,7 @@ export function AppShell() {
           </span>
         </NavLink>
         <span className={styles.context}>
-          Personal workspace <span aria-hidden="true">/</span> Credit fixture
+          Personal workspace <span aria-hidden="true">/</span> Multi-project preview
         </span>
         <span className={styles.connection}>Preview · API not connected</span>
       </header>
@@ -44,6 +49,7 @@ export function AppShell() {
         <strong>Synthetic preview</strong>
         <span>Sample data only. No model calls, real approvals or publication.</span>
       </div>
+      <WorkspaceSwitcher />
       <div className={styles.workspace}>
         <nav className={styles.sidebar} aria-label="Main navigation">
           <p className={styles.navHeading}>Your workspace</p>
@@ -51,7 +57,7 @@ export function AppShell() {
             {navigation.map(({ to, label, icon }) => (
               <NavLink
                 key={to}
-                to={to}
+                to={to === '/tasks' || to === '/my-tasks' ? `${to}${query()}` : to}
                 end={to === '/'}
                 className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
               >

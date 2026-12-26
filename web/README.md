@@ -114,3 +114,10 @@ workspace home. Create a synthetic task, confirm plan/test gates, simulate each
 execution step and preview a draft. Reset/cancel are local-only. Reloading or
 leaving the page clears state. No API or model requests are made.
 See the [localhost walkthrough](../docs/web/local-demo.md).
+
+## Multi-project workspace
+
+Visit `/my-tasks` or `/tasks`. Use **Demo member** and **Project scope** to explore
+8 tasks across 3 projects/2 organizations, filter work and open task details.
+Persona/membership filtering is illustrative, not authentication or authorization.
+See [multi-project walkthrough](../docs/web/multi-project-demo.md).

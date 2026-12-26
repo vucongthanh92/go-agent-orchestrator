@@ -476,3 +476,7 @@ separate mock plan/test/publication confirmations, cancellation and reset.
 Run `cd web && npm ci && npm run dev`, open http://localhost:5173, and select
 **Start interactive demo**. No database or model credentials are needed.
 See [local UI walkthrough](docs/web/local-demo.md).
+
+The mock workspace also offers **My Tasks**, **Project tasks**, project/member
+switchers and task detail with requester/assignee/approver and run history.
+See [multi-project walkthrough](docs/web/multi-project-demo.md).

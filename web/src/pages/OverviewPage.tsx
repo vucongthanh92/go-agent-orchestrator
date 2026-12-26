@@ -23,6 +23,11 @@ export function OverviewPage() {
           </Link>
         </p>
       </header>
+      <p>
+        <Link className={styles.primaryLink} to="/my-tasks">
+          Open My Tasks <Icon name="arrow" />
+        </Link>
+      </p>
       <section aria-labelledby="workspace-heading">
         <div className={styles.sectionHeading}>
           <h2 id="workspace-heading">A small workspace to begin with</h2>
