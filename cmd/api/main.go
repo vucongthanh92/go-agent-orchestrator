@@ -13,6 +13,8 @@ import (
 
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
+	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
 )
 
 func main() {
@@ -82,6 +84,14 @@ func run(ctx context.Context) error {
 			wrapped.ServeHTTP(w, r)
 		}
 	})
+	if assets, assetErr := webassets.Files(); assetErr == nil {
+		handler, err = webui.New(handler, assets)
+		if err != nil {
+			return err
+		}
+	} else if !errors.Is(assetErr, webassets.ErrNotBuilt) {
+		return assetErr
+	}
 	server := &http.Server{
 		Addr: "127.0.0.1:8080", Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

@@ -87,10 +87,10 @@ machine, managing multiple projects and organizations. See [local-first design](
   restart, tested backup/restore, migration replay, worker/runner reconciliation,
   resource/timeout controls, health and clear local failure reports. No runaway
   schema creation or automatic merge.
-- Web UI implementation waits for the owner's UI documents. Research `stablyai/orca` for
-  project/workspace navigation, task attention and review; adapt to the Go API
-  rather than copying its Electron integration. Do not scaffold a frontend as
-  part of the RunnerManager prerequisite or treat that study as the final UI spec.
+- The owner supplied Warm Editorial UI documents and approved a React web
+  foundation in issue #34. See [web foundation](web/foundation.md). Authenticated
+  screens and appliance acceptance remain separate work. Orca is a reference;
+  do not copy its Electron integration or treat it as the complete UI contract.
 - Cloud hosting, managed DB, remote multi-user operation, Jira/Slack and larger
   infrastructure become optional later work with separate owner approval.
 
@@ -157,4 +157,14 @@ verification. The owner-approved Flash-Lite test configuration completed native
 role flow and API cancellation. Publication remains a separate owner-authorized
 operation; full-flow integration mocks GitHub and does not claim an external PR.
 See [execution, checks and scope](opencode-live-workflow.md). General repository
-coding and the M6 appliance are later work. UI remains on hold for owner docs.
+coding and the M6 appliance are later work. The React foundation is now separately authorized in issue #34; see [web scope](web/foundation.md).
+
+
+### Issue #34: React web foundation and learning
+
+The approved initial slice adds a read-only Warm Editorial preview, exact frontend
+stack/lockfile, local fonts, responsive routes/components, unit/browser checks and
+an optional Go static-assets bridge. The owner is learning React; maintain the
+[Vietnamese learning guide](web/react-learning.vi.md) tied to actual components.
+No real approvals, token storage, model calls, DB migration or M6 deployment are
+part of this slice. Continue with authenticated reads only under a new scoped task.

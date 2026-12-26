@@ -11,9 +11,20 @@ migrations. Never apply raw migrations repeatedly to the application schema.
 Integration schemas use `agent_orchestrator_test_*` and must be cleaned up
 on success and failure; never run fixture tests in the application schema.
 
-UI implementation is on hold until the owner provides the UI documents.
-The Orca study is reference material, not authorization to scaffold or build
-the frontend. Continue non-UI work within its separately approved scope.
+The owner supplied the Warm Editorial ZIP/image and approved the React web
+foundation in issue #34. Stack: React + TypeScript + Vite, CSS Modules/design
+tokens, React Router, TanStack Query, Vitest/Testing Library and Playwright.
+Keep frontend source in `web/`; Go serves optional embedded build assets. This
+authorizes the foundation/preview, not all API screens or the M6 appliance.
+See [web scope](docs/web/foundation.md) and the owner-provided references.
+
+The owner is learning React while building this project. Keep components small,
+use clear English identifiers and explain new concepts in plain Vietnamese.
+Provide a short concept -> actual file -> exercise -> verification walkthrough
+for each new slice; maintain [the learning guide](docs/web/react-learning.vi.md).
+Avoid unnecessary abstraction and comments that merely repeat code. Preview data
+must be visibly labeled. No optimistic approval, fabricated telemetry, browser
+secrets or model/provider calls from the frontend.
 
 For each task, first create a corresponding GitHub issue to track its scope and progress. Work on a dedicated branch named `issue/{id_issue}/{name_issue}`, using the issue number and a descriptive name. If issue creation is blocked, stop before making task changes and report the blocker. Link related pull requests to the issue and keep its progress current.
 
@@ -27,6 +38,7 @@ For each task, first create a corresponding GitHub issue to track its scope and 
 - One Go module (`github.com/vucongthanh92/go-agent-orchestrator`); modular monolith, separately deployed API and worker binaries in later milestones. Use standard library first; add focused dependencies only with a documented reason.
 - Pass context across I/O boundaries, apply deadlines, return explicit errors, and keep dependencies behind small interfaces. Avoid global mutable state. Keep interfaces at consumers, package dependencies acyclic, and business rules independent of HTTP/database/runtime implementations.
 - Use table-driven tests, deterministic fixtures, injected clocks/IDs as appropriate, and structured logs. Unit tests must not require internet, real credentials or LLM calls. Make integration tests opt-in and documented.
+- For web changes run `npm ci`, `npm run check` and the documented Playwright smoke tests in `web/`; build assets before testing Go with `-tags webassets`. Default Go builds must keep working without Node or generated assets.
 - Format with gofmt; run `go test ./... -count=1`, `go test -race ./... -count=1`, and `go vet ./...` when Go is available. Report exact commands, results and any unavailable checks; never claim success from an agent assertion or an omitted command.
 - Do not silently relax approved acceptance checks, skip failing tests, or edit their immutable snapshot. Test against base and candidate when proving a regression. A reviewer must not edit candidate code in its review role.
 - Never place production tokens, real user data, prompts containing secrets or credentials in source or logs; use synthetic fixtures and example configuration. Do not give a runner broad repository write permission or production access.

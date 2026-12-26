@@ -20,7 +20,7 @@ work, change frozen tests or merge a pull request.
 | Live workflow | Explicit OpenCode opt-in for the same synthetic fixture, with separate Codex/Gemini sessions |
 | Verification | Frozen Go tests, race tests and vet; disposable Docker verification for live candidates |
 | Publication | Separate authorized publisher, verified snapshots, draft PRs and reconciliation |
-| Web UI / appliance | Planned; UI waits for owner-provided documents |
+| Web UI / appliance | React foundation with read-only preview; authenticated UI and appliance remain planned |
 
 **The executable workflow is currently a synthetic integration, not a general
 coding service for arbitrary repositories.** It fixes a small duplicate-credit
@@ -389,6 +389,31 @@ old evidence. While publication is unresolved, reconcile it before attempting
 conflicting cancellation/configuration changes. Repository CI and human review
 remain separate; **there is no automatic merge**.
 
+## Web development foundation
+
+The owner-provided Warm Editorial design is now available as a small React +
+TypeScript + Vite foundation in `web/`. It includes routes, typed components,
+CSS Modules/design tokens, TanStack Query, local fonts and desktop/mobile tests.
+All displayed run data is visibly synthetic; approval controls are disabled.
+
+```sh
+cd web
+npm ci
+npm run dev
+# Read-only preview at http://127.0.0.1:5173
+```
+
+`npm run build` produces ignored static assets. `npm run serve:go` serves the
+embedded preview on 127.0.0.1:8081 without a database. For the existing API, build
+assets first, then use `go run -tags webassets ./cmd/api` with the usual database
+and auth configuration. Ordinary Go/API builds remain usable without Node or
+frontend output. This is not the combined application/PostgreSQL appliance.
+
+See [web commands](web/README.md), [web architecture/scope](docs/web/foundation.md)
+and the [Vietnamese React learning path](docs/web/react-learning.vi.md), which
+connects each concept to the actual source files. Authenticated API UI, owner
+mutation screens and project discovery are subsequent scoped slices.
+
 ## Tests and operational troubleshooting
 
 Default checks are offline; they do not call models or require real credentials:
@@ -438,8 +463,8 @@ that a real PR was published. Application data and migration ledger are untouche
 - [Local-first plan](docs/local-first.md): one user managing multiple projects/organizations; a future persistent Docker container bundles app/PostgreSQL and later UI, with separate disposable sandboxes.
 
 The application/database/UI appliance is not shipped by the database-only Compose
-file. Jira integration, arbitrary repository coding and the web UI remain future
-work. The Orca study is reference material; UI implementation waits for the
-owner's documents. Repository contributors follow [AGENTS.md](AGENTS.md): track
+file. Jira integration, arbitrary repository coding and the complete authenticated web
+UI remain future work. The Orca study and owner-provided Warm Editorial files
+are design references; the approved frontend foundation is tracked in issue #34. Repository contributors follow [AGENTS.md](AGENTS.md): track
 work in an issue, use `issue/{id}/{name}`, preserve verification gates and obtain
 explicit authorization for publication/deployment.
