@@ -99,3 +99,11 @@ This design retains the local single-user priority while leaving team navigation
 compatible with project-scoped backend authorization. Real team screens, task
 assignment persistence and their API contracts require a separate implementation
 slice; this document does not claim they already exist.
+
+## Local owner direction — issue #44
+
+The preview now uses one fixed synthetic owner (An Nguyen). Demo member switching
+is removed, and legacy `user` URL parameters cannot change that identity. Project
+scope/filtering remains available. Real UI identity will come from the backend
+session; login/onboarding and GitHub/Jira import are not implemented by this
+preview. Team/cloud UX is deferred. See [the current onboarding design](../local-onboarding.md).

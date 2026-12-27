@@ -15,7 +15,7 @@ function open(path: string) {
   )
 }
 
-it('separates assignments, memberships and project context across demo personas', async () => {
+it('keeps one preview identity and distinct assignment and project context', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch')
   const user = userEvent.setup()
   open('/my-tasks?user=an&project=all')
@@ -24,10 +24,8 @@ it('separates assignments, memberships and project context across demo personas'
     screen.queryByRole('link', { name: 'Validate negative credit amounts' }),
   ).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Explain local setup' })).not.toBeInTheDocument()
-  await user.selectOptions(screen.getByLabelText('Demo member'), 'binh')
-  expect(screen.getByRole('link', { name: 'Validate negative credit amounts' })).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Explain local setup' })).toBeVisible()
-  expect(screen.queryByRole('link', { name: 'Clarify invoice totals' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Demo member')).not.toBeInTheDocument()
+  expect(screen.getByText('Preview owner: An Nguyen')).toBeVisible()
   await user.selectOptions(screen.getByLabelText('Project scope'), 'credit')
   expect(screen.getByRole('heading', { name: 'Project tasks' })).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Explain local setup' })).not.toBeInTheDocument()
@@ -65,6 +63,15 @@ it.each([
 
 it('does not broaden an invalid project scope to all projects', () => {
   open('/tasks?user=an&project=docs')
-  expect(screen.getByText(/Project unavailable for this demo member/)).toBeVisible()
+  expect(screen.getByText(/Project unavailable for the preview owner/)).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Explain local setup' })).not.toBeInTheDocument()
+})
+
+// A URL is navigation state, never the source of the signed-in identity.
+it('ignores a forged identity in a bookmarked URL', () => {
+  open('/my-tasks?user=binh&project=all')
+  expect(screen.getByText('Preview owner: An Nguyen')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Clarify invoice totals' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Explain local setup' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Demo member')).not.toBeInTheDocument()
 })

@@ -13,7 +13,7 @@ export function TaskDetailPage() {
     return (
       <section className={styles.page}>
         <h1>Task unavailable</h1>
-        <p>Unknown task, mismatched project, or no membership for this demo persona.</p>
+        <p>Unknown task, mismatched project, or no access for the preview owner.</p>
         <Link to={`/my-tasks${query('all')}`}>Return to My Tasks</Link>
       </section>
     )

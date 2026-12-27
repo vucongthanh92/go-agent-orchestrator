@@ -7,6 +7,7 @@ import { TasksPage } from '../pages/TasksPage'
 import { TaskDetailPage } from '../pages/TaskDetailPage'
 import { DemoPage } from '../pages/DemoPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { InboxPage } from '../pages/InboxPage'
 
 export function App() {
   return (
@@ -20,6 +21,7 @@ export function App() {
         <Route path="projects/:projectId/tasks/:taskId" element={<TaskDetailPage />} />
         <Route path="demo" element={<DemoPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="inbox" element={<InboxPage />} />
         <Route
           path="*"
           element={

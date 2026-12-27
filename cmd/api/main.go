@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -48,6 +49,32 @@ func run(ctx context.Context) error {
 		}
 	default:
 		return errors.New("API_AUTH_MODE must be team or development")
+	}
+	if origin := os.Getenv("LOCAL_UI_ORIGIN"); origin != "" {
+		if os.Getenv("API_AUTH_MODE") != "team" {
+			return errors.New("local browser Inbox requires team identity adapter")
+		}
+		local, localErr := httpapi.NewLocalUI(db, httpapi.LocalUIConfig{Origin: origin, IngressBaseURL: os.Getenv("LOCAL_WEBHOOK_URL")})
+		if localErr != nil {
+			return localErr
+		}
+		regular := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/v1/ui/") {
+				local.ServeHTTP(w, r)
+				return
+			}
+			regular.ServeHTTP(w, r)
+		})
+	} else {
+		regular := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/v1/ui/") {
+				http.NotFound(w, r)
+				return
+			}
+			regular.ServeHTTP(w, r)
+		})
 	}
 	if os.Getenv("GITHUB_WEBHOOK_SECRET") != "" {
 		regular := handler

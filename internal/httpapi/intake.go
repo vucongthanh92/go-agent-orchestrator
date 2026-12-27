@@ -89,6 +89,9 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 	if publisher, ok := store.(PublicationRequester); ok {
 		registerPublication(mux, publisher, project, owner, token)
 	}
+	if incoming, ok := store.(InboxStore); ok {
+		registerInbox(mux, incoming, project, owner, token)
+	}
 	return mux, nil
 }
 

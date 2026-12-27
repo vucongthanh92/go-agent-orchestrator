@@ -1,5 +1,4 @@
 import { useLocation, useMatch, useNavigate } from 'react-router'
-import { members } from './fixtures'
 import { useWorkspace } from './useWorkspace'
 import styles from './Workspace.module.css'
 
@@ -10,26 +9,14 @@ export function WorkspaceSwitcher() {
   const { pathname } = useLocation()
   return (
     <div className={styles.switcher}>
-      <label>
-        Demo member
-        <select
-          value={user.id}
-          onChange={(event) => navigate(`/my-tasks?user=${event.target.value}&project=all`)}
-        >
-          {members.map((member) => (
-            <option key={member.id} value={member.id}>
-              {member.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <span>Preview owner: {user.name}</span>
       <label>
         Project scope
         <select
           value={detail?.params.projectId ?? scope}
           onChange={(event) =>
             navigate(
-              `${pathname === '/usage' ? '/usage' : '/tasks'}?user=${user.id}&project=${event.target.value}`,
+              `${pathname === '/usage' ? '/usage' : '/tasks'}?${new URLSearchParams({ project: event.target.value })}`,
             )
           }
         >
@@ -45,7 +32,7 @@ export function WorkspaceSwitcher() {
             )}
         </select>
       </label>
-      <span>Fixture persona only · not a login</span>
+      <span>Synthetic preview · sign-in not connected</span>
     </div>
   )
 }

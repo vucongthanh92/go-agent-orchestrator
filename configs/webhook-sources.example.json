@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "id": "00000000-0000-0000-0000-000000000044",
+      "project_id": "00000000-0000-0000-0000-000000000003",
+      "owner_id": "00000000-0000-0000-0000-000000000002",
+      "provider": "github",
+      "origin": "https://github.com",
+      "container_id": "123",
+      "secret_file": "/absolute/private/github-webhook-secret"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000045",
+      "project_id": "00000000-0000-0000-0000-000000000003",
+      "owner_id": "00000000-0000-0000-0000-000000000002",
+      "provider": "jira",
+      "origin": "https://example.atlassian.net",
+      "container_id": "10000",
+      "secret_file": "/absolute/private/jira-webhook-secret"
+    }
+  ]
+}

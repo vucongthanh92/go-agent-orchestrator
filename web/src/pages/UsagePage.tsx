@@ -37,7 +37,7 @@ export function UsagePage() {
         reset count and next provider reset are unknown. No provider account is connected.
       </div>
       {!validScope ? (
-        <p role="status">Project unavailable for this demo member.</p>
+        <p role="status">Project unavailable for the preview owner.</p>
       ) : (
         <>
           <section className={styles.panel}>

@@ -45,7 +45,7 @@ export function TasksPage({ mine = false }: { mine?: boolean }) {
       </p>
       {!validScope ? (
         <div role="status" className={styles.empty}>
-          Project unavailable for this demo member. Choose a permitted project above.
+          Project unavailable for the preview owner. Choose a permitted project above.
         </div>
       ) : (
         <>
