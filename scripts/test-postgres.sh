@@ -52,11 +52,16 @@ run_case() {
 }
 
 case "${TEST_CASE:-all}" in
+ assigned)
+ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedFullFlow
+ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedRoleSwap
+ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedChangedAssignment
+ exit ;;
  cancel-live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveCancellation; exit ;;
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -78,3 +83,7 @@ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal
 run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety
 
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveCancellation
+
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedFullFlow
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedRoleSwap
+run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedChangedAssignment

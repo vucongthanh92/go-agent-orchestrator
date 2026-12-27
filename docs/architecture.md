@@ -150,3 +150,15 @@ See [local-first design](local-first.md).
 ## 7. Success metrics
 
 Measure task duration, queue wait, stage durations, actual verified pass rate, repair attempts, termination uncertainty, human interventions, reviewer findings and cost (or unknown cost). Do not invent SLA or cost savings prior to measurement. Demo success is reproducibility and trustworthy evidence, not benchmark performance.
+
+## Additional native CLI protocol adapters (issue #41)
+
+Claude Code, Codex CLI and Gemini CLI now have separate provider packages beside
+OpenCode, plus immutable agent role/delegation routing and pre-submission-only
+fallback. This is an offline protocol/policy slice, not live worker activation.
+A verified text-only executor and persisted selection/approval integration are
+required before native calls. See [CLI providers](cli-providers.md).
+
+The issue #41 follow-up now includes an assigned task worker and native text-only
+executor; see [current assigned worker scope](assigned-worker.md). Native Codex
+text-only remains blocked and online Developer credential proxy work is separate.

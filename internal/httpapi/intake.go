@@ -55,7 +55,7 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
-			(input.Runtime != "" && input.Runtime != "opencode") || (input.Runtime == "opencode" && input.FixtureID != "duplicate-credit-v1") || strings.TrimSpace(input.Title) == "" || len(input.Title) > 256 ||
+			!input.ValidRuntime() || strings.TrimSpace(input.Title) == "" || len(input.Title) > 256 ||
 			strings.TrimSpace(input.Description) == "" || !shaPattern.MatchString(input.BaseSHA) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected title, description and an immutable base_sha"})
 			return
@@ -67,6 +67,8 @@ func NewIntake(store IntakeStore, project, owner, token string) (http.Handler, e
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusAccepted, receipt)
+		case errors.Is(err, task.ErrAssignmentForbidden):
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "project lead required for role assignments"})
 		case errors.Is(err, task.ErrKeyConflict):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		case errors.Is(err, task.ErrProjectUnavailable):

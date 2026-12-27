@@ -19,6 +19,9 @@ type Tasks struct {
 }
 
 func (s Tasks) Create(ctx context.Context, project, owner, key string, input task.Intake) (task.Receipt, error) {
+	if !input.ValidRuntime() {
+		return task.Receipt{}, errors.New("invalid task runtime assignment")
+	}
 	payload, err := json.Marshal(input)
 	if err != nil {
 		return task.Receipt{}, err
@@ -28,6 +31,15 @@ func (s Tasks) Create(ctx context.Context, project, owner, key string, input tas
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.authorizeMutation(tx, ctx, project, owner); err != nil {
 			return err
+		}
+		if input.Runtime == "assigned-cli" && s.TeamAccess {
+			m, err := (Team{DB: tx}).Authorize(ctx, project, owner, true)
+			if err != nil {
+				return err
+			}
+			if m.Role != "project_lead" {
+				return task.ErrAssignmentForbidden
+			}
 		}
 		err = tx.Raw(`
 		WITH identity AS (SELECT gen_random_uuid() AS id)

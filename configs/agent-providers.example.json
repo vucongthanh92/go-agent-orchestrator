@@ -1,0 +1,99 @@
+[
+  {
+    "id": "codex-primary",
+    "name": "Development Lead",
+    "mode": "primary",
+    "priority": 100,
+    "roles": [
+      "planner",
+      "test_author",
+      "developer",
+      "reviewer",
+      "publication_author"
+    ],
+    "permissions": [
+      "generate_text",
+      "delegate",
+      "develop_in_sandbox"
+    ],
+    "providers": [
+      {
+        "runtime": "opencode",
+        "model": {
+          "providerID": "openai",
+          "id": "OWNER_APPROVED_OPENAI_MODEL",
+          "variant": "low"
+        }
+      },
+      {
+        "runtime": "codex",
+        "model": {
+          "providerID": "openai",
+          "id": "OWNER_APPROVED_OPENAI_MODEL"
+        }
+      },
+      {
+        "runtime": "claude",
+        "model": {
+          "providerID": "anthropic",
+          "id": "OWNER_APPROVED_ANTHROPIC_MODEL"
+        }
+      }
+    ]
+  },
+  {
+    "id": "gemini-assistant",
+    "name": "Test and Review Assistant",
+    "mode": "subagent",
+    "priority": 50,
+    "roles": [
+      "test_author",
+      "reviewer"
+    ],
+    "permissions": [
+      "generate_text"
+    ],
+    "providers": [
+      {
+        "runtime": "opencode",
+        "model": {
+          "providerID": "google",
+          "id": "OWNER_APPROVED_GOOGLE_MODEL",
+          "variant": "minimal"
+        }
+      },
+      {
+        "runtime": "gemini",
+        "model": {
+          "providerID": "google",
+          "id": "OWNER_APPROVED_GOOGLE_MODEL"
+        }
+      }
+    ]
+  },
+  {
+    "id": "claude-primary",
+    "name": "Planning and Review Lead",
+    "mode": "primary",
+    "priority": 100,
+    "roles": [
+      "planner",
+      "test_author",
+      "reviewer",
+      "publication_author"
+    ],
+    "permissions": [
+      "generate_text",
+      "delegate"
+    ],
+    "providers": [
+      {
+        "runtime": "claude",
+        "model": {
+          "providerID": "anthropic",
+          "id": "OWNER_APPROVED_ANTHROPIC_MODEL"
+        }
+      }
+    ]
+  }
+]

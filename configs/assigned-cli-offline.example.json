@@ -1,0 +1,123 @@
+{
+  "profiles": [
+    {
+      "id": "codex-primary",
+      "name": "Development Lead",
+      "mode": "primary",
+      "priority": 100,
+      "roles": [
+        "planner",
+        "test_author",
+        "developer",
+        "reviewer",
+        "publication_author"
+      ],
+      "permissions": [
+        "generate_text",
+        "delegate",
+        "develop_in_sandbox"
+      ],
+      "providers": [
+        {
+          "runtime": "codex",
+          "model": {
+            "providerID": "openai",
+            "id": "fixture-model"
+          }
+        },
+        {
+          "runtime": "claude",
+          "model": {
+            "providerID": "anthropic",
+            "id": "fixture-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "gemini-assistant",
+      "name": "Test and Review Assistant",
+      "mode": "subagent",
+      "priority": 50,
+      "roles": [
+        "test_author",
+        "reviewer"
+      ],
+      "permissions": [
+        "generate_text"
+      ],
+      "providers": [
+        {
+          "runtime": "gemini",
+          "model": {
+            "providerID": "google",
+            "id": "fixture-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-primary",
+      "name": "Planning and Review Lead",
+      "mode": "primary",
+      "priority": 100,
+      "roles": [
+        "planner",
+        "test_author",
+        "reviewer",
+        "publication_author",
+        "developer"
+      ],
+      "permissions": [
+        "generate_text",
+        "delegate",
+        "develop_in_sandbox"
+      ],
+      "providers": [
+        {
+          "runtime": "claude",
+          "model": {
+            "providerID": "anthropic",
+            "id": "fixture-model"
+          }
+        }
+      ]
+    }
+  ],
+  "runtimes": {
+    "claude": {
+      "version": "fixture-only"
+    },
+    "codex": {
+      "version": "fixture-only"
+    },
+    "gemini": {
+      "version": "fixture-only"
+    }
+  },
+  "offline_fixture_binary": "/absolute/path/cli-fixture",
+  "developers": {
+    "codex": {
+      "version": "offline-cli-runtime-v1",
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "chmod 700 /workspace/cli-fixture && /workspace/cli-fixture --developer < /workspace/task-prompt.txt"
+      ],
+      "files": {
+        "cli-fixture": "/absolute/path/cli-fixture-linux"
+      }
+    },
+    "claude": {
+      "version": "offline-cli-runtime-v1",
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "chmod 700 /workspace/cli-fixture && /workspace/cli-fixture --developer < /workspace/task-prompt.txt"
+      ],
+      "files": {
+        "cli-fixture": "/absolute/path/cli-fixture-linux"
+      }
+    }
+  }
+}

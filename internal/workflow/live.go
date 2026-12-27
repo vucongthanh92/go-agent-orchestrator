@@ -23,6 +23,10 @@ type LiveFixture struct {
 	VerifierImage      string
 	ConfigDigest       string // pinned verifier image/runtime policy, supplied by trusted caller
 	Generator          agent.Generator
+	RoleGenerator      agent.RoleGenerator
+	TaskPlan           *agent.TaskPlan
+	RoleProfiles       map[agent.Role]agent.Profile
+	RoleBindings       map[agent.Role]json.RawMessage
 	Verify             LiveVerifier
 	Primary, Assistant agent.Profile
 	Started            func(context.Context, string, string) error
@@ -56,29 +60,40 @@ type LiveCandidate struct {
 	Source string `json:"source"`
 }
 type LiveBundle struct {
-	ConfigDigest    string        `json:"config_digest"`
-	VerifierImage   string        `json:"verifier_image"`
-	Primary         agent.Profile `json:"primary"`
-	Assistant       agent.Profile `json:"assistant"`
-	Plan            LivePlan      `json:"plan"`
-	PlanDigest      string        `json:"plan_digest"`
-	Tests           *LiveTests    `json:"tests,omitempty"`
-	TestsDigest     string        `json:"tests_digest,omitempty"`
-	Candidate       string        `json:"candidate,omitempty"`
-	CandidateDigest string        `json:"candidate_digest,omitempty"`
-	Checks          []LiveCheck   `json:"checks,omitempty"`
-	Review          *ReviewResult `json:"review,omitempty"`
-	Verified        bool          `json:"verified"`
+	ConfigDigest     string                         `json:"config_digest"`
+	VerifierImage    string                         `json:"verifier_image"`
+	Primary          agent.Profile                  `json:"primary"`
+	Assistant        agent.Profile                  `json:"assistant"`
+	Plan             LivePlan                       `json:"plan"`
+	PlanDigest       string                         `json:"plan_digest"`
+	Tests            *LiveTests                     `json:"tests,omitempty"`
+	TestsDigest      string                         `json:"tests_digest,omitempty"`
+	Candidate        string                         `json:"candidate,omitempty"`
+	CandidateDigest  string                         `json:"candidate_digest,omitempty"`
+	Checks           []LiveCheck                    `json:"checks,omitempty"`
+	Review           *ReviewResult                  `json:"review,omitempty"`
+	Verified         bool                           `json:"verified"`
+	TaskPlan         *agent.TaskPlan                `json:"task_plan,omitempty"`
+	PublicationDraft *PublicationDraft              `json:"publication_draft,omitempty"`
+	RoleBindings     map[agent.Role]json.RawMessage `json:"role_bindings,omitempty"`
 }
 
 func (w LiveFixture) call(ctx context.Context, key string, p agent.Profile, input any, out any) error {
-	if w.Generator == nil || (w.Reserve == nil && w.ReserveInput == nil) || w.Complete == nil {
+	if (w.Generator == nil && w.RoleGenerator == nil) || (w.Reserve == nil && w.ReserveInput == nil) || w.Complete == nil {
 		return errors.New("missing live operation journal")
 	}
 	key = w.OperationPrefix + key
 	request, ok := input.(map[string]any)
 	if !ok {
 		return errors.New("invalid role request")
+	}
+	role := agent.Role(request["role"].(string))
+	if w.TaskPlan != nil {
+		var found bool
+		p, found = w.RoleProfiles[role]
+		if !found {
+			return errors.New("missing assigned role profile")
+		}
 	}
 	template := request["output"]
 	delete(request, "output")
@@ -98,7 +113,14 @@ func (w LiveFixture) call(ctx context.Context, key string, p agent.Profile, inpu
 
 	var generated agent.Generation
 	var callErr error
-	if g, ok := w.Generator.(agent.SessionGenerator); ok && w.Started != nil {
+	if w.RoleGenerator != nil {
+		generated, callErr = w.RoleGenerator.GenerateRole(ctx, role, p, prompt, func(id string) error {
+			if w.Started != nil {
+				return w.Started(ctx, key, id)
+			}
+			return nil
+		})
+	} else if g, ok := w.Generator.(agent.SessionGenerator); ok && w.Started != nil {
 		generated, callErr = g.GenerateObserved(ctx, p, prompt, func(id string) error {
 			rpc, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
@@ -125,7 +147,7 @@ func (w LiveFixture) call(ctx context.Context, key string, p agent.Profile, inpu
 	return nil
 }
 func (w LiveFixture) Plan(ctx context.Context) (LiveBundle, error) {
-	b := LiveBundle{ConfigDigest: w.ConfigDigest, VerifierImage: w.VerifierImage, Primary: w.Primary, Assistant: w.Assistant}
+	b := LiveBundle{ConfigDigest: w.ConfigDigest, VerifierImage: w.VerifierImage, Primary: w.Primary, Assistant: w.Assistant, TaskPlan: w.TaskPlan, RoleBindings: w.RoleBindings}
 	err := w.call(ctx, "planner", w.Primary, map[string]any{"role": "planner", "task": "Fix double counting: pay 100 per UNIQUE event ID. Total([E1,E1]) MUST return 100, NOT 200; Total([E1,E2])=200; Total([])=0. Deduplicate repeats.", "base": base, "output": LivePlan{Summary: "describe approach", Scope: []string{"credit.go"}}}, &b.Plan)
 	if err != nil {
 		return b, err
@@ -236,6 +258,18 @@ func (w LiveFixture) Implement(ctx context.Context, b LiveBundle, approval strin
 			}
 		}
 		if !blocked {
+			if w.TaskPlan != nil {
+				if _, exists := w.RoleProfiles[agent.PublicationAuthor]; exists {
+					var draft PublicationDraft
+					if err := w.call(ctx, "publication-author", w.Primary, map[string]any{"role": "publication_author", "plan": b.Plan, "candidate_digest": b.CandidateDigest, "tests_digest": b.TestsDigest, "output": PublicationDraft{Title: "Short PR title", Body: "Summarize verified work only; do not claim publication"}}, &draft); err != nil {
+						return b, err
+					}
+					if strings.TrimSpace(draft.Title) == "" || len(draft.Title) > 200 || len(draft.Body) > 8000 || strings.TrimSpace(draft.Body) == "" || strings.ContainsAny(draft.Title, "\r\n") {
+						return b, ErrInvalidRoleOutput
+					}
+					b.PublicationDraft = &draft
+				}
+			}
 			b.Verified = true
 			return b, nil
 		}
@@ -317,6 +351,12 @@ func (w LiveFixture) testsDigest(b LiveBundle) string {
 // model text. Its digests include the pinned configuration supplied by the worker.
 func LiveProposal(b LiveBundle) Proposal {
 	p := Proposal{Runtime: "opencode", ConfigDigest: b.ConfigDigest, VerifierImage: b.VerifierImage, Profiles: []agent.Profile{b.Primary, b.Assistant}, FixtureID: "duplicate-credit-v1", Plan: b.Plan.Summary, PlanDigest: b.PlanDigest, AllowedPaths: b.Plan.Scope}
+	if b.TaskPlan != nil {
+		p.Runtime = "assigned-cli"
+		p.TaskPlan = b.TaskPlan
+		p.PublicationDraft = b.PublicationDraft
+		p.RoleBindings = b.RoleBindings
+	}
 	if b.Tests != nil {
 		p.Files = map[string]string{"go.mod": fixtureModule, "credit_test.go": acceptance}
 		p.Commands = fixtureCommands()
@@ -335,12 +375,34 @@ func LiveCandidateFiles(b LiveBundle) (map[string]string, error) {
 }
 
 func (w LiveFixture) matchesConfiguration(b LiveBundle) bool {
-	return b.ConfigDigest == w.ConfigDigest && b.VerifierImage == w.VerifierImage && b.Primary == w.Primary && b.Assistant == w.Assistant
+	return canonicalJSON(b.RoleBindings) == canonicalJSON(w.RoleBindings) && string(mustJSON(b.TaskPlan)) == string(mustJSON(w.TaskPlan)) && b.ConfigDigest == w.ConfigDigest && b.VerifierImage == w.VerifierImage && b.Primary == w.Primary && b.Assistant == w.Assistant
 }
 func ValidateLiveBundle(b LiveBundle) error {
-	w := LiveFixture{ConfigDigest: b.ConfigDigest, VerifierImage: b.VerifierImage, Primary: b.Primary, Assistant: b.Assistant}
+	w := LiveFixture{ConfigDigest: b.ConfigDigest, VerifierImage: b.VerifierImage, Primary: b.Primary, Assistant: b.Assistant, TaskPlan: b.TaskPlan, RoleBindings: b.RoleBindings}
 	if b.PlanDigest != w.planDigest(b.Plan) || b.Tests == nil || b.TestsDigest != w.testsDigest(b) {
 		return errors.New("live bundle binding changed")
 	}
 	return nil
+}
+
+type PublicationDraft struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// LiveDeveloperBaseFiles intentionally omits acceptance files; the executor owns
+// frozen checks independently and never trusts developer-supplied test results.
+func LiveDeveloperBaseFiles() map[string][]byte {
+	return map[string][]byte{"credit.go": []byte(base), "go.mod": []byte(fixtureModule)}
+}
+
+// PostgreSQL JSONB can reorder envelope keys. Compare canonical JSON values,
+// while retaining all selected runtime/profile/version fields in the binding.
+func canonicalJSON(value any) string {
+	raw := mustJSON(value)
+	var normalized any
+	if json.Unmarshal(raw, &normalized) != nil {
+		return "invalid"
+	}
+	return string(mustJSON(normalized))
 }

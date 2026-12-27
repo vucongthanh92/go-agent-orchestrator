@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/agent"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/orchestration"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/opencode"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/routing"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/workflow"
 	"net/http/httptest"
@@ -38,8 +40,16 @@ func TestChangedPRHeadInvalidatesEvidence(t *testing.T) {
 }
 
 func TestDurableLiveCancellation(t *testing.T) { runFullFlow(t, false, true, true) }
+func TestDurableAssignedRoleSwap(t *testing.T) { runFullFlow(t, false, true, false, true, true) }
+func TestDurableAssignedChangedAssignment(t *testing.T) {
+	runFullFlow(t, false, true, false, true, false, true)
+}
+func TestDurableAssignedFullFlow(t *testing.T) { runFullFlow(t, false, true, false, true) }
 func TestDurableLiveFullFlow(t *testing.T)     { runFullFlow(t, false, true) }
 func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
+	swapRoles := len(liveOption) > 3 && liveOption[3]
+	tamperAssignment := len(liveOption) > 4 && liveOption[4]
+	assignedMode := len(liveOption) > 2 && liveOption[2]
 	cancelMode := len(liveOption) > 1 && liveOption[1]
 	started := make(chan string, 1)
 	notify := func(id string) error {
@@ -160,6 +170,85 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 			return workflow.SandboxVerifier{Manager: m, Observer: o}
 		}}
 	}
+	var assignments []agent.RoleAssignment
+	if assignedMode {
+		dir := t.TempDir()
+		helper := filepath.Join(dir, "cli-fixture")
+		linuxHelper := filepath.Join(dir, "cli-fixture-linux")
+		build := func(output string, linux bool) {
+			t.Helper()
+			cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", output, "github.com/vucongthanh92/go-agent-orchestrator/cmd/cli-fixture")
+			if linux {
+				arch, err := exec.Command("docker", "image", "inspect", os.Getenv("GAO_VERIFIER_TEST_IMAGE"), "--format", "{{.Architecture}}").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+strings.TrimSpace(string(arch)), "CGO_ENABLED=0")
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("build fixture: %v %s", err, out)
+			}
+		}
+		build(helper, false)
+		build(linuxHelper, true)
+		raw, err := os.ReadFile("../../configs/task-roles.example.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan agent.TaskPlan
+		if json.Unmarshal(raw, &plan) != nil {
+			t.Fatal("bad assignment fixture")
+		}
+		assignments = plan.Assignments
+		for i := range assignments {
+			if assignments[i].Agent != nil {
+				assignments[i].Agent.Model.ID = "fixture-model"
+			}
+		}
+		model := func(runtime, provider string) routing.Binding {
+			return routing.Binding{Runtime: runtime, Model: agent.Model{ProviderID: provider, ID: "fixture-model"}}
+		}
+		config := orchestration.AssignedConfig{OfflineFixtureBinary: helper, Profiles: []routing.Profile{
+			{ID: "claude-primary", Name: "Planning Lead", Mode: "primary", Priority: 100, Roles: []string{"planner", "reviewer", "developer", "publication_author"}, Permissions: []string{"generate_text", "develop_in_sandbox"}, Providers: []routing.Binding{model("claude", "anthropic")}},
+			{ID: "codex-primary", Name: "Development Lead", Mode: "primary", Priority: 100, Roles: []string{"planner", "reviewer", "developer", "test_author", "publication_author"}, Permissions: []string{"generate_text", "delegate", "develop_in_sandbox"}, Providers: []routing.Binding{model("codex", "openai")}},
+			{ID: "gemini-assistant", Name: "Test Author", Mode: "subagent", Priority: 50, Roles: []string{"test_author"}, Permissions: []string{"generate_text"}, Providers: []routing.Binding{model("gemini", "google")}},
+		}, Runtimes: map[string]orchestration.NativeConfig{"claude": {Version: "fixture-only"}, "codex": {Version: "fixture-only"}, "gemini": {Version: "fixture-only"}}, Developers: map[string]orchestration.DeveloperConfig{"codex": {Version: "offline-cli-runtime-v1", Files: map[string]string{"cli-fixture": linuxHelper}, Argv: []string{"/bin/sh", "-c", "chmod 700 /workspace/cli-fixture && /workspace/cli-fixture --developer < /workspace/task-prompt.txt"}}}}
+		config.Developers["claude"] = config.Developers["codex"]
+		if swapRoles {
+			for i := range assignments {
+				a := assignments[i].Agent
+				if a == nil {
+					continue
+				}
+				switch assignments[i].Role {
+				case agent.Planner, agent.Reviewer:
+					a.ProfileID = "codex-primary"
+					a.Runtime = "codex"
+					a.Model.ProviderID = "openai"
+				case agent.Developer, agent.PublicationAuthor:
+					a.ProfileID = "claude-primary"
+					a.Runtime = "claude"
+					a.Model.ProviderID = "anthropic"
+				}
+			}
+		}
+
+		docker, err := exec.LookPath("docker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		factory, manager, err := orchestration.BuildAssigned(config, filepath.Join(dir, "state"), docker, os.Getenv("GAO_VERIFIER_TEST_IMAGE"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		livePipeline = postgres.LivePipeline{DB: db, Assigned: factory, Verifier: func(o workflow.VerificationObserver) workflow.LiveVerifier {
+			return workflow.SandboxVerifier{Manager: manager, Observer: o}
+		}}
+		if err := db.Exec(`UPDATE policy_versions SET config_json='{"enabled_profiles":["codex-primary","gemini-assistant","claude-primary"]}' WHERE project_id=?`, project).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	handler := NewTeam(db)
 	request := func(method, path string, input any, code int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -181,9 +270,15 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 	if liveMode {
 		runtime = "opencode"
 	}
-	response := request("POST", "/v1/projects/"+project+"/tasks", task.Intake{Runtime: runtime, FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}, 202)
+	input := task.Intake{Runtime: runtime, FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}
+	if assignedMode {
+		input.Runtime = "assigned-cli"
+		input.RoleAssignments = assignments
+		input.AssignmentRevision = 1
+	}
+	response := request("POST", "/v1/projects/"+project+"/tasks", input, 202)
 	if liveMode {
-		replay := request("POST", "/v1/projects/"+project+"/tasks", task.Intake{Runtime: runtime, FixtureID: "duplicate-credit-v1", Title: "Duplicate credit fixture", Description: "Synthetic approved fixture", BaseSHA: baseSHA}, 202)
+		replay := request("POST", "/v1/projects/"+project+"/tasks", input, 202)
 		if !bytes.Equal(response.Body.Bytes(), replay.Body.Bytes()) {
 			t.Fatal("live intake replay created a different run")
 		}
@@ -246,6 +341,43 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 		}
 		return
 	}
+	if tamperAssignment {
+		changed := input
+		changed.RoleAssignments = append([]agent.RoleAssignment(nil), input.RoleAssignments...)
+		copyAgent := *changed.RoleAssignments[0].Agent
+		copyAgent.Model.ID = "unapproved-model"
+		changed.RoleAssignments[0].Agent = &copyAgent
+		raw, _ := json.Marshal(changed)
+		if err := db.Table("task_intake").Where("task_id=?", receipt.TaskID).Update("request_payload", string(raw)).Error; err != nil {
+			t.Fatal(err)
+		}
+		var saved struct{ Bundle []byte }
+		if err := db.Table("live_workflows").Where("run_id=?", receipt.RunID).Take(&saved).Error; err != nil {
+			t.Fatal(err)
+		}
+		var bundle workflow.LiveBundle
+		_ = json.Unmarshal(saved.Bundle, &bundle)
+		current := status()
+		var approval task.Approval
+		approval.Kind = "plan"
+		approval.Decision = "approved"
+		approval.ExpectedVersion = current.StateVersion
+		approval.PlanDigest = bundle.PlanDigest
+		approval.BaseSHA = baseSHA
+		approval.PolicyDigest = "fixture"
+		request("POST", "/v1/runs/"+receipt.RunID+"/approvals", approval, 200)
+		dispatch("changed-assignment")
+		if status().State != "NEEDS_HUMAN" {
+			t.Fatal("changed role was executed")
+		}
+		var count int64
+		db.Table("live_operations").Where("run_id=? AND kind='model'", receipt.RunID).Count(&count)
+		if count != 1 {
+			t.Fatal("changed role submitted another model operation")
+		}
+		return
+	}
+
 	request("GET", "/v1/runs/"+receipt.RunID+"/proposal", nil, 200)
 	run := status()
 	if run.State != "WAITING_PLAN_APPROVAL" || run.PlanDigest == nil {
@@ -411,6 +543,13 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 	token = firstToken
 	request("GET", "/v1/tasks/"+secondReceipt.TaskID, nil, 404)
 	request("PUT", "/v1/projects/"+project+"/members/"+secondUser, map[string]any{"role": "viewer", "limit_units": 0}, 200)
+	if assignedMode {
+		request("PUT", "/v1/projects/"+project+"/members/"+secondUser, map[string]any{"role": "developer", "limit_units": 0}, 200)
+		token = secondToken
+		request("POST", "/v1/projects/"+project+"/tasks", input, 403)
+		token = firstToken
+		request("PUT", "/v1/projects/"+project+"/members/"+secondUser, map[string]any{"role": "viewer", "limit_units": 0}, 200)
+	}
 	token = secondToken
 	request("GET", "/v1/runs/"+receipt.RunID, nil, 200)
 	request("POST", "/v1/runs/"+receipt.RunID+"/cancel", nil, 404)
@@ -460,6 +599,9 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 	}
 	var blockedState string
 	if err := db.Table("runs").Select("state").Where("task_id=?", hookTask).Row().Scan(&blockedState); err != nil || blockedState != "NEEDS_HUMAN" {
+		var diagnostic []map[string]any
+		db.Table("runs").Select("id,state,worker_id,project_id,stop_reason").Find(&diagnostic)
+		t.Logf("synthetic dispatch state: %+v", diagnostic)
 		t.Fatalf("quota did not stop the task %s %v", blockedState, err)
 	}
 	request("DELETE", "/v1/projects/"+project+"/members/"+secondUser, nil, 200)

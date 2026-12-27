@@ -74,6 +74,7 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 			return ErrForbidden
 		}
 		candidateFiles := workflow.FixtureCandidate()
+		var draft *workflow.PublicationDraft
 		branch := "issue/25/fixture-" + runID
 		var saved struct{ Bundle []byte }
 		liveErr := db.Table("live_workflows").Where("run_id=?", runID).Take(&saved).Error
@@ -93,6 +94,10 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 				return err
 			}
 			branch = "issue/31/fixture-" + runID
+			draft = b.PublicationDraft
+			if b.TaskPlan != nil {
+				branch = "issue/41/fixture-" + runID
+			}
 		} else if errors.Is(liveErr, gorm.ErrRecordNotFound) {
 			var report workflow.DemoReport
 			_, expectedTests := workflow.FixtureContract()
@@ -241,7 +246,12 @@ func (s Tasks) PublishFixture(ctx context.Context, runID, repository string, api
 				issue = 31
 			}
 			body := fmt.Sprintf("Synthetic fixture verified by independent Go checks.\n\nRun %s\nCandidate manifest %s\nAcceptance %s\n\nRefs #%d", runID, run.CandidateSHA, run.TestsDigest, issue)
-			if err := api.Call(ctx, "POST", root+"/pulls", map[string]any{"title": "Synthetic full-flow verification " + runID, "body": body, "head": operation.Branch, "base": run.TargetBranch, "draft": true}, &pr); err != nil {
+			title := "Synthetic full-flow verification " + runID
+			if draft != nil {
+				title = draft.Title
+				body = draft.Body + "\n\n" + body
+			}
+			if err := api.Call(ctx, "POST", root+"/pulls", map[string]any{"title": title, "body": body, "head": operation.Branch, "base": run.TargetBranch, "draft": true}, &pr); err != nil {
 				return err
 			}
 			prURL = pr.HTMLURL

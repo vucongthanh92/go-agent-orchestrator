@@ -1,0 +1,76 @@
+{
+  "task_id": "example-task-a",
+  "project_id": "example-project",
+  "revision": 1,
+  "assignments": [
+    {
+      "role": "planner",
+      "kind": "model_text",
+      "agent": {
+        "profile_id": "claude-primary",
+        "runtime": "claude",
+        "model": {
+          "providerID": "anthropic",
+          "id": "OWNER_APPROVED_ANTHROPIC_MODEL"
+        }
+      }
+    },
+    {
+      "role": "test_author",
+      "kind": "model_text",
+      "agent": {
+        "profile_id": "gemini-assistant",
+        "runtime": "gemini",
+        "model": {
+          "providerID": "google",
+          "id": "OWNER_APPROVED_GOOGLE_MODEL"
+        },
+        "parent_profile_id": "codex-primary"
+      }
+    },
+    {
+      "role": "developer",
+      "kind": "isolated_runtime",
+      "agent": {
+        "profile_id": "codex-primary",
+        "runtime": "codex",
+        "model": {
+          "providerID": "openai",
+          "id": "OWNER_APPROVED_OPENAI_MODEL"
+        }
+      }
+    },
+    {
+      "role": "test_executor",
+      "kind": "docker_tests"
+    },
+    {
+      "role": "reviewer",
+      "kind": "model_text",
+      "agent": {
+        "profile_id": "claude-primary",
+        "runtime": "claude",
+        "model": {
+          "providerID": "anthropic",
+          "id": "OWNER_APPROVED_ANTHROPIC_MODEL"
+        }
+      }
+    },
+    {
+      "role": "publication_author",
+      "kind": "model_text",
+      "agent": {
+        "profile_id": "codex-primary",
+        "runtime": "codex",
+        "model": {
+          "providerID": "openai",
+          "id": "OWNER_APPROVED_OPENAI_MODEL"
+        }
+      }
+    },
+    {
+      "role": "publisher",
+      "kind": "go_github"
+    }
+  ]
+}

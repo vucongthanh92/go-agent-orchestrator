@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/agent"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
@@ -23,6 +24,7 @@ type LivePipeline struct {
 	WorkerID string
 	Workflow workflow.LiveFixture
 	Verifier func(workflow.VerificationObserver) workflow.LiveVerifier
+	Assigned func(context.Context, agent.PlanSnapshot) (workflow.LiveFixture, error)
 }
 type liveSession struct {
 	pipeline LivePipeline
@@ -55,7 +57,11 @@ func (s liveSession) reserve(ctx context.Context, key string, p agent.Profile, i
 		if err := tx.Table("live_operations").Where("run_id=? AND kind='model'", s.claim.ID).Count(&count).Error; err != nil {
 			return err
 		}
-		if count >= 6 {
+		limit := int64(6)
+		if s.pipeline.Assigned != nil {
+			limit = 7
+		}
+		if count >= limit {
 			return errors.New("model call budget exhausted")
 		}
 		parent := ""
@@ -81,7 +87,7 @@ func (s liveSession) complete(ctx context.Context, key string, g agent.Generatio
 		if !g.Stopped {
 			status = "QUARANTINED"
 		}
-		r := tx.Table("live_operations").Where("run_id=? AND operation_key=? AND fence_token=? AND status='STARTED'", s.claim.ID, key, s.claim.Fence).Updates(map[string]any{"status": status, "session_id": g.SessionID, "output_text": g.Text, "reported_usage": gorm.Expr("?::jsonb", string(mustLiveJSON(map[string]any{"tokens": optionalConfig(g.ReportedUsage), "native_retries": g.NativeRetries}))), "ended_at": gorm.Expr("clock_timestamp()")})
+		r := tx.Table("live_operations").Where("run_id=? AND operation_key=? AND fence_token=? AND status='STARTED'", s.claim.ID, key, s.claim.Fence).Updates(map[string]any{"status": status, "session_id": g.SessionID, "output_text": g.Text, "reported_usage": gorm.Expr("?::jsonb", string(mustLiveJSON(map[string]any{"tokens": optionalConfig(g.ReportedUsage), "native_retries": g.NativeRetries, "task_plan": s.pipeline.Workflow.TaskPlan, "runtime_binding": s.pipeline.Workflow.RoleBindings[agent.Role(strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(key, s.pipeline.Workflow.OperationPrefix), "-repair"), "-", "_"))]}))), "ended_at": gorm.Expr("clock_timestamp()")})
 		if r.Error != nil {
 			return r.Error
 		}
@@ -122,11 +128,12 @@ func (s liveSession) Stopped(ctx context.Context, id string, confirmed bool) err
 func (p LivePipeline) Execute(ctx context.Context, claim worker.Claim) (string, error) {
 	var request task.Intake
 	var row struct {
+		TaskID, ProjectID           string
 		Payload                     []byte
 		BaseSHA, PolicyDigest       string
 		ProjectConfig, SystemConfig []byte
 	}
-	err := p.DB.WithContext(ctx).Raw(`SELECT i.request_payload AS payload,r.base_sha,v.digest AS policy_digest,v.config_json AS project_config,
+	err := p.DB.WithContext(ctx).Raw(`SELECT r.task_id,r.project_id,i.request_payload AS payload,r.base_sha,v.digest AS policy_digest,v.config_json AS project_config,
  (SELECT config_json FROM system_settings WHERE org_id=projects.org_id ORDER BY revision DESC LIMIT 1) AS system_config
  FROM runs r JOIN task_intake i ON i.task_id=r.task_id JOIN policy_versions v ON v.id=r.policy_version_id JOIN projects ON projects.id=r.project_id WHERE r.id=?::text::uuid`, claim.ID).Scan(&row).Error
 	if err != nil {
@@ -138,8 +145,31 @@ func (p LivePipeline) Execute(ctx context.Context, claim worker.Claim) (string, 
 	if request.Runtime == "" {
 		return (FixturePipeline{DB: p.DB, WorkerID: p.WorkerID}).Execute(ctx, claim)
 	}
-	if request.Runtime != "opencode" || request.FixtureID != "duplicate-credit-v1" || p.Verifier == nil || p.Workflow.ConfigDigest == "" {
+	if (request.Runtime != "opencode" && request.Runtime != "assigned-cli") || request.FixtureID != "duplicate-credit-v1" || p.Verifier == nil || (p.Workflow.ConfigDigest == "" && request.Runtime != "assigned-cli") {
 		return "NEEDS_HUMAN", nil
+	}
+	w := p.Workflow
+	if request.Runtime == "assigned-cli" {
+		if p.Assigned == nil {
+			return "NEEDS_HUMAN", nil
+		}
+		snapshot, err := request.AssignmentPlan(row.TaskID, row.ProjectID)
+		if err != nil {
+			return "NEEDS_HUMAN", nil
+		}
+		w, err = p.Assigned(ctx, snapshot)
+		if err != nil {
+			if errors.Is(err, agent.ErrStopUnconfirmed) {
+				return "", worker.ErrTerminationUnconfirmed
+			}
+			return "NEEDS_HUMAN", nil
+		}
+		plan := snapshot.Plan()
+		w.TaskPlan = &plan
+	}
+	requiredProfiles := []string{"codex-primary", "gemini-assistant"}
+	if w.TaskPlan != nil {
+		requiredProfiles = w.TaskPlan.RequiredProfiles()
 	}
 	for index, config := range [][]byte{row.ProjectConfig, row.SystemConfig} {
 		if len(config) == 0 {
@@ -160,7 +190,7 @@ func (p LivePipeline) Execute(ctx context.Context, claim worker.Claim) (string, 
 			if json.Unmarshal(raw, &profiles) != nil {
 				return "NEEDS_HUMAN", nil
 			}
-			for _, required := range []string{"codex-primary", "gemini-assistant"} {
+			for _, required := range requiredProfiles {
 				found := false
 				for _, id := range profiles {
 					found = found || id == required
@@ -171,8 +201,8 @@ func (p LivePipeline) Execute(ctx context.Context, claim worker.Claim) (string, 
 			}
 		}
 	}
+	p.Workflow = w
 	s := liveSession{p, claim}
-	w := p.Workflow
 	w.OperationPrefix = ""
 	w.ConfigDigest = liveDigest([]any{w.ConfigDigest, row.BaseSHA, row.PolicyDigest, json.RawMessage(row.ProjectConfig), optionalConfig(row.SystemConfig)})
 	w.ReserveInput = s.reserve
