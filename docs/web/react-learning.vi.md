@@ -194,3 +194,18 @@ một checkpoint. Sau đó thử hủy run và reset. Không biến nút demo th
 `DemoPage.test.tsx` và `e2e/demo.spec.ts` để thấy test kiểm tra điều này thế nào.
 
 Xem [hướng dẫn chạy localhost và walkthrough](local-demo.md).
+
+## 12. Inbox thật và side effect có xác nhận
+
+**Khái niệm:** `useState` giữ dữ liệu hiển thị, còn request mạng nằm trong effect
+đọc hoặc event handler. Không dùng effect để tự tạo task. Một request chưa rõ
+kết quả cần refresh đối soát; retry giữ cùng idempotency key và input đã chốt.
+
+**File thực tế:** `web/src/pages/InboxPage.tsx` quản lý pairing, refresh và xác nhận;
+`web/src/features/inbox/api.ts` gọi API cùng origin. Mã pairing nằm trong input
+không controlled và bị xóa sau submit; cookie HttpOnly thuộc Go, không được đọc
+bằng React hay lưu vào localStorage. Các trang preview khác vẫn độc lập.
+
+**Bài tập:** thêm lời giải thích cho trạng thái `needs_sync`, giữ nút tạo task bị
+chặn. **Kiểm tra:** `npm run check`, đọc `Inbox.test.tsx`; dùng `TEST_CASE=ui` trong
+runbook để kiểm tra browser với PostgreSQL. Không đưa ví dụ học React vào UI.

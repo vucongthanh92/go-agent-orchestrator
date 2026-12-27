@@ -52,6 +52,21 @@ run_case() {
 }
 
 case "${TEST_CASE:-all}" in
+ ui-api)
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpapi TestLocalUIInboxAccess
+ exit ;;
+ ui)
+ (cd web && npm run build)
+ export GOFLAGS="${GOFLAGS:-} -tags=webassets"
+ export UI_BROWSER_TEST=1
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpapi TestLocalUIInboxAccess
+ exit ;;
+ inbox)
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_inbox_ INBOX_TEST_DATABASE_URL ./internal/httpapi TestDurableIncomingInbox
+ exit ;;
  assigned)
  run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedFullFlow
  run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedRoleSwap
@@ -61,7 +76,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -87,3 +102,7 @@ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedFullFlow
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedRoleSwap
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableAssignedChangedAssignment
+
+run_case agent_orchestrator_test_inbox_ INBOX_TEST_DATABASE_URL ./internal/httpapi TestDurableIncomingInbox
+
+run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpapi TestLocalUIInboxAccess

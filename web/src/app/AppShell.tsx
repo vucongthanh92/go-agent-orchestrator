@@ -9,6 +9,7 @@ const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
   { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
   { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
+  { to: '/inbox', label: 'Issue Inbox', icon: 'pipeline' },
   { to: '/usage', label: 'Tokens & budgets', icon: 'settings' },
   { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
   { to: '/runs/preview-credit-01', label: 'Runs & gates', icon: 'pipeline' },
@@ -17,6 +18,7 @@ const navigation = [
 
 export function AppShell() {
   const { pathname } = useLocation()
+  const isInbox = pathname === '/inbox'
   const { query } = useWorkspace()
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
@@ -42,15 +44,22 @@ export function AppShell() {
           </span>
         </NavLink>
         <span className={styles.context}>
-          Personal workspace <span aria-hidden="true">/</span> Multi-project preview
+          Personal workspace <span aria-hidden="true">/</span>{' '}
+          {isInbox ? 'Issue intake' : 'Multi-project preview'}
         </span>
-        <span className={styles.connection}>Preview · API not connected</span>
+        <span className={styles.connection}>
+          {isInbox ? 'Local Inbox · session checked on page' : 'Preview · API not connected'}
+        </span>
       </header>
       <div className={styles.previewBanner}>
-        <strong>Synthetic preview</strong>
-        <span>Sample data only. No model calls, real approvals or publication.</span>
+        <strong>{isInbox ? 'Local intake' : 'Synthetic preview'}</strong>
+        <span>
+          {isInbox
+            ? 'Inbox uses real project data only after local pairing. Other screens remain previews.'
+            : 'Sample data only. No model calls, real approvals or publication.'}
+        </span>
       </div>
-      <WorkspaceSwitcher />
+      {!isInbox && <WorkspaceSwitcher />}
       <div className={styles.workspace}>
         <nav className={styles.sidebar} aria-label="Main navigation">
           <p className={styles.navHeading}>Your workspace</p>

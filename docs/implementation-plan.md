@@ -185,3 +185,18 @@ text-only launch remains blocked pending an enforceable no-tools contract;
 Gemini native execution and a real online Developer proxy/image remain pending.
 The complete Go suites still encounter #35; a quota-tail observation is tracked
 separately in #42. See [execution, evidence and limits](assigned-worker.md).
+
+### Issue #44: local owner onboarding and request Inbox
+
+Prioritize a stable single-user local session and resumable organization/project/
+repository setup. Remove Demo member switching from the synthetic UI. Desired
+login methods are email, GitHub, GitLab and Google (including Gmail accounts).
+Study Courier identity/SSO patterns, keeping this project a modular monolith.
+Public signed webhook intake and explicit task creation are now prioritized;
+pull import is later reconciliation. GitHub and Jira Cloud admin/shared-secret
+webhook adapters have separate contracts; team/cloud UX is later work. Real authentication/connectors are subsequent slices, not implied
+by the preview change. See [contracts and acceptance](local-onboarding.md).
+
+The #44 Web Inbox now has an explicitly approved local pairing/session bridge,
+source receipt metadata and confirmed task intake. Other screens/social login
+remain pending. Migration 14 is tracked; see [browser setup](web/inbox.md).

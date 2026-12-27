@@ -20,7 +20,7 @@ work, change frozen tests or merge a pull request.
 | Live workflow | Explicit OpenCode opt-in for the same synthetic fixture, with separate Codex/Gemini sessions |
 | Verification | Frozen Go tests, race tests and vet; disposable Docker verification for live candidates |
 | Publication | Separate authorized publisher, verified snapshots, draft PRs and reconciliation |
-| Web UI / appliance | React foundation with read-only preview; authenticated UI and appliance remain planned |
+| Web UI / appliance | Real project-scoped local Inbox with one-time pairing; other pages remain previews; appliance planned |
 
 **The executable workflow is currently a synthetic integration, not a general
 coding service for arbitrary repositories.** It fixes a small duplicate-credit
@@ -394,7 +394,8 @@ remain separate; **there is no automatic merge**.
 The owner-provided Warm Editorial design is now available as a small React +
 TypeScript + Vite foundation in `web/`. It includes routes, typed components,
 CSS Modules/design tokens, TanStack Query, local fonts and desktop/mobile tests.
-All displayed run data is visibly synthetic; approval controls are disabled.
+Run-preview data is visibly synthetic; its approval controls are disabled. The
+separate `/inbox` route can use real local data after explicit pairing.
 
 ```sh
 cd web
@@ -506,3 +507,34 @@ persisted assignment/config bindings. Offline PostgreSQL/Docker full flow covers
 provider-role swaps, stale assignments, frozen tests and approved mock publishing.
 A native Claude Haiku connectivity probe also succeeded with tools disabled.
 See [assigned worker setup and verified limits](docs/assigned-worker.md).
+
+### Local owner onboarding direction
+
+The intended first-run experience is sign up/sign in → local workspace →
+organization → project → connect repository → import issues/tickets → create task.
+One owner can manage multiple organizations/projects; team/cloud onboarding is
+later work. The current preview has one fixed synthetic owner and no Demo member
+selector; it does not implement login or source import. See
+[local onboarding and GitHub/Jira intake](docs/local-onboarding.md).
+
+### Public webhook intake foundation
+
+`cmd/webhook` serves a separate webhook-only upstream for a public HTTPS proxy.
+Signed GitHub Issues and Jira Cloud shared-secret deliveries are deduplicated and
+stored in PostgreSQL Inbox revisions; they never create tasks or call models by
+themselves. The private API lists Inbox items and explicitly converts an accepted
+revision to one task. Existing project identity/bootstrap is required; browser
+onboarding remains pending. See [setup and limits](docs/public-webhooks.md).
+
+For development without cloud/public port exposure, issue #44 also verified
+`gh webhook forward` through the actual signed receiver and private Inbox API.
+The opt-in smoke creates a synthetic issue and cleans its hook/schema afterward;
+no model runs. See [GitHub CLI forwarding acceptance](docs/public-webhooks.md#authorized-github-cli-forwarding-acceptance).
+
+### Web Issue Inbox
+
+Open `/inbox` on the local API with `LOCAL_UI_ORIGIN` explicitly enabled. A
+trusted `cmd/ui-pair` code creates a project-scoped HttpOnly session; the browser
+can inspect signed receipts/requests and confirm one queued task. No API token,
+provider secret or publish permission is passed to the UI. Other pages remain
+previews. See [setup, limits and validation](docs/web/inbox.md).

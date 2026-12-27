@@ -1,7 +1,9 @@
 # Web development
 
 React + TypeScript + Vite foundation for the local orchestrator. This is a
-read-only **synthetic preview**, not an authenticated UI or a live dashboard.
+**synthetic preview**, plus an opt-in real local Issue Inbox at `/inbox`.
+[Inbox setup](../docs/web/inbox.md) uses a one-time CLI pairing code and scoped
+HttpOnly cookie; full social login and the other authenticated screens are pending.
 Source stays in this Go repository; production assets are optionally embedded
 in Go. No Node server is needed at runtime.
 
@@ -16,10 +18,10 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite provides hot reload. The preview makes no API
+Open `http://127.0.0.1:5173`. Vite provides hot reload. The existing workspace preview routes make no API
 requests and needs no database, provider credentials or token. Dev proxy rules
 for `/v1`, `/healthz`, `/readyz` target the existing Go API on 127.0.0.1:8080 for
-future integration; they do not imply that the preview is connected.
+the opt-in Inbox integration; they do not imply the other previews are connected.
 
 Read [the Vietnamese React learning guide](../docs/web/react-learning.vi.md)
 alongside [the architecture and scope](../docs/web/foundation.md).
@@ -128,3 +130,12 @@ Open `/usage` for mock per-project agent usage, configured remaining token budge
 and reset history. Task details include per-agent/per-run consumption. Provider
 quota remains unknown; reset history is illustrative and has no action button.
 See [token usage walkthrough](../docs/web/token-usage-demo.md).
+
+## Real local Inbox
+
+See [the Inbox runbook](../docs/web/inbox.md). Build assets, start the Go API with
+`API_AUTH_MODE=team` and the exact loopback `LOCAL_UI_ORIGIN`, then issue a
+project/lead-specific code with `cmd/ui-pair`. The UI never starts `gh` or a
+model; forwarding stays in the trusted terminal. API source stats are receipt
+history, not process liveness. `TEST_CASE=ui` exercises real PostgreSQL/browser
+pairing and intake; the normal e2e suite skips those opt-in cases.

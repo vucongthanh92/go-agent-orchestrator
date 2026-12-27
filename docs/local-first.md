@@ -2,6 +2,11 @@
 
 The owner approved this direction after PR #29. The primary user is one person
 on a local machine, managing work across multiple projects and organizations.
+Issue #44 clarifies the first-run owner flow: sign up/sign in → local workspace
+→ organization → project → repository/source connection → imported request →
+task. There is one session identity, with no member selector. Team/cloud UX is
+deferred. See [onboarding and intake design](local-onboarding.md).
+
 Existing membership/auth boundaries remain useful for scoping credentials,
 repositories and approvals; remote multi-user hosting is not the initial goal.
 
