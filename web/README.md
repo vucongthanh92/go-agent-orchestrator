@@ -121,3 +121,10 @@ Visit `/my-tasks` or `/tasks`. Use **Demo member** and **Project scope** to expl
 8 tasks across 3 projects/2 organizations, filter work and open task details.
 Persona/membership filtering is illustrative, not authentication or authorization.
 See [multi-project walkthrough](../docs/web/multi-project-demo.md).
+
+## Tokens and budgets preview
+
+Open `/usage` for mock per-project agent usage, configured remaining token budgets
+and reset history. Task details include per-agent/per-run consumption. Provider
+quota remains unknown; reset history is illustrative and has no action button.
+See [token usage walkthrough](../docs/web/token-usage-demo.md).

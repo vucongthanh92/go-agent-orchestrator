@@ -480,3 +480,7 @@ See [local UI walkthrough](docs/web/local-demo.md).
 The mock workspace also offers **My Tasks**, **Project tasks**, project/member
 switchers and task detail with requester/assignee/approver and run history.
 See [multi-project walkthrough](docs/web/multi-project-demo.md).
+
+**Tokens & budgets** (`/usage`) adds synthetic task/agent token consumption,
+remaining orchestrator allowances and budget reset history. It does not represent
+provider/subscription quota. See [token usage demo](docs/web/token-usage-demo.md).

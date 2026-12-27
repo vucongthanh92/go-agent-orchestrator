@@ -2,6 +2,7 @@ import { Link, Route, Routes } from 'react-router'
 import { AppShell } from './AppShell'
 import { OverviewPage } from '../pages/OverviewPage'
 import { RunPage } from '../pages/RunPage'
+import { UsagePage } from '../pages/UsagePage'
 import { TasksPage } from '../pages/TasksPage'
 import { TaskDetailPage } from '../pages/TaskDetailPage'
 import { DemoPage } from '../pages/DemoPage'
@@ -13,6 +14,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<OverviewPage />} />
         <Route path="runs/:runId" element={<RunPage />} />
+        <Route path="usage" element={<UsagePage />} />
         <Route path="my-tasks" element={<TasksPage mine />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="projects/:projectId/tasks/:taskId" element={<TaskDetailPage />} />

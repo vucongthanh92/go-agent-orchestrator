@@ -9,6 +9,7 @@ const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
   { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
   { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
+  { to: '/usage', label: 'Tokens & budgets', icon: 'settings' },
   { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
   { to: '/runs/preview-credit-01', label: 'Runs & gates', icon: 'pipeline' },
   { to: '/settings', label: 'Policy & access', icon: 'settings' },
@@ -57,7 +58,9 @@ export function AppShell() {
             {navigation.map(({ to, label, icon }) => (
               <NavLink
                 key={to}
-                to={to === '/tasks' || to === '/my-tasks' ? `${to}${query()}` : to}
+                to={
+                  to === '/tasks' || to === '/my-tasks' || to === '/usage' ? `${to}${query()}` : to
+                }
                 end={to === '/'}
                 className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
               >

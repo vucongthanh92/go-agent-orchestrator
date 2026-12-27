@@ -1,4 +1,4 @@
-import { useMatch, useNavigate } from 'react-router'
+import { useLocation, useMatch, useNavigate } from 'react-router'
 import { members } from './fixtures'
 import { useWorkspace } from './useWorkspace'
 import styles from './Workspace.module.css'
@@ -7,6 +7,7 @@ export function WorkspaceSwitcher() {
   const { user, available, scope } = useWorkspace()
   const detail = useMatch('/projects/:projectId/tasks/:taskId')
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   return (
     <div className={styles.switcher}>
       <label>
@@ -26,7 +27,11 @@ export function WorkspaceSwitcher() {
         Project scope
         <select
           value={detail?.params.projectId ?? scope}
-          onChange={(event) => navigate(`/tasks?user=${user.id}&project=${event.target.value}`)}
+          onChange={(event) =>
+            navigate(
+              `${pathname === '/usage' ? '/usage' : '/tasks'}?user=${user.id}&project=${event.target.value}`,
+            )
+          }
         >
           <option value="all">All permitted projects</option>
           {available.map((project) => (

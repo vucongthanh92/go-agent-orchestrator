@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { ledger, number, totals } from '../features/usage/model'
 import { memberName, members, statuses, tasks } from '../features/workspace/fixtures'
 import { useWorkspace } from '../features/workspace/useWorkspace'
 import styles from '../features/workspace/Workspace.module.css'
@@ -142,6 +143,10 @@ export function TasksPage({ mine = false }: { mine?: boolean }) {
                         Assignee: <strong>{memberName(task.assignee)}</strong>
                       </span>
                       <span>Approver: {memberName(task.approver)}</span>
+                      <span>
+                        Tokens used · mock:{' '}
+                        {number(totals(ledger.filter((entry) => entry.taskId === task.id)).total)}
+                      </span>
                     </div>
                   </div>
                   <div className={styles.tags}>

@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { TaskUsage } from '../features/usage/TaskUsage'
 import { memberName, tasks } from '../features/workspace/fixtures'
 import { useWorkspace } from '../features/workspace/useWorkspace'
 import styles from '../features/workspace/Workspace.module.css'
@@ -37,6 +38,7 @@ export function TaskDetailPage() {
             </ul>
             <p>Synthetic expectations, not verified test evidence.</p>
           </section>
+          <TaskUsage taskId={task.id} />
           <section className={styles.panel}>
             <h2>Run history</h2>
             <p>
