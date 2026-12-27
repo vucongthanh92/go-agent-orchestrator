@@ -14,6 +14,8 @@ func liveResponseSchema(out any) any {
 		return object(map[string]any{"summary": text(2000), "scope": map[string]any{"type": "array", "minItems": 1, "maxItems": 1, "items": map[string]any{"const": "credit.go"}}}, []string{"summary", "scope"})
 	case *LiveTests:
 		return object(map[string]any{"summary": text(2000), "assertions": map[string]any{"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": []any{map[string]any{"const": "duplicate"}, map[string]any{"const": "distinct"}}}}, []string{"summary", "assertions"})
+	case *PublicationDraft:
+		return object(map[string]any{"title": text(200), "body": text(8000)}, []string{"title", "body"})
 	case *LiveCandidate:
 		return object(map[string]any{"source": text(16384)}, []string{"source"})
 	case *ReviewResult:

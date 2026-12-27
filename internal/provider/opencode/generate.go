@@ -23,6 +23,9 @@ type Generator struct {
 	Binary, CredentialHome string
 	Timeout                time.Duration
 	OnSession              func(string) error
+	// AuthorizeProfile is supplied only by trusted assigned-task composition.
+	// Nil preserves the original two-profile live fixture restriction.
+	AuthorizeProfile func(agent.Profile) bool
 }
 
 func (g Generator) Generate(ctx context.Context, profile agent.Profile, prompt string) (agent.Generation, error) {
@@ -30,9 +33,10 @@ func (g Generator) Generate(ctx context.Context, profile agent.Profile, prompt s
 	if !filepath.IsAbs(g.Binary) || !filepath.IsAbs(g.CredentialHome) || g.Timeout <= 0 || g.Timeout > 2*time.Minute || len(prompt) > 64<<10 || strings.TrimSpace(prompt) == "" {
 		return result, errors.New("invalid OpenCode generation configuration")
 	}
-	if (profile.ID != "codex-primary" || profile.Mode != "primary" || profile.Priority != 100 || profile.Model.ProviderID != "openai") && (profile.ID != "gemini-assistant" || profile.Mode != "subagent" || profile.Priority != 50 || profile.Model.ProviderID != "google") {
+	if !g.permitsProfile(profile) {
 		return result, errors.New("unsupported role profile")
 	}
+
 	if _, err := RunArgs(profile.Model.ProviderID+"/"+profile.Model.ID, "validate"); err != nil {
 		return result, err
 	}
@@ -163,4 +167,11 @@ func (g Generator) GenerateObserved(ctx context.Context, p agent.Profile, prompt
 		return nil
 	}
 	return g.Generate(ctx, p, prompt)
+}
+
+func (g Generator) permitsProfile(p agent.Profile) bool {
+	if g.AuthorizeProfile != nil {
+		return g.AuthorizeProfile(p)
+	}
+	return p.ID == "codex-primary" && p.Mode == "primary" && p.Priority == 100 && p.Model.ProviderID == "openai" || p.ID == "gemini-assistant" && p.Mode == "subagent" && p.Priority == 50 && p.Model.ProviderID == "google"
 }

@@ -484,3 +484,25 @@ See [multi-project walkthrough](docs/web/multi-project-demo.md).
 **Tokens & budgets** (`/usage`) adds synthetic task/agent token consumption,
 remaining orchestrator allowances and budget reset history. It does not represent
 provider/subscription quota. See [token usage demo](docs/web/token-usage-demo.md).
+
+### Native CLI provider adapters (offline)
+
+Separate Claude Code, Codex CLI and Gemini CLI adapters and agent profile routing
+are available for offline protocol tests. Try `go run ./cmd/provider-demo -provider codex` (or `claude` / `gemini`). No native CLI or model is launched. Live activation
+requires a verified executor, pinned contracts and persisted approval integration;
+the assigned worker is separately enabled with `--assigned-cli-config`. See [CLI provider guide](docs/cli-providers.md).
+
+The [task role assignment guide](docs/task-role-assignments.md) describes per-task
+Planner/Developer/Test Author/Reviewer choices, Docker Test Executor and Go
+Publisher. Codex may draft PR content as an optional Publication Author; only Go
+publishes after approval. Validate the synthetic assignment structure offline:
+`go run ./cmd/provider-demo -task-plan configs/task-roles.example.json`.
+
+
+### Per-task CLI worker
+
+The opt-in `--assigned-cli-config` worker mode now routes task roles through
+persisted assignment/config bindings. Offline PostgreSQL/Docker full flow covers
+provider-role swaps, stale assignments, frozen tests and approved mock publishing.
+A native Claude Haiku connectivity probe also succeeded with tools disabled.
+See [assigned worker setup and verified limits](docs/assigned-worker.md).

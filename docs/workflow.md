@@ -84,3 +84,14 @@ configured live worker. The existing state/owner approval protocol remains;
 proposals expose actual model output, profiles and verifier image. PostgreSQL
 records each role/check submission before execution and fences all completion.
 See the [live workflow runbook](opencode-live-workflow.md) for limits and opt-in tests.
+
+## Task-local agent assignments (issue #41)
+
+Managers may assign different approved providers/models to each task's roles;
+role, primary/subagent hierarchy and priority are separate concerns. The initial
+configuration boundary freezes a per-task/revision assignment snapshot. Developer
+uses a separate isolated-runtime kind; Test Executor remains deterministic Docker.
+An optional `publication_author` (for example Codex) may draft PR text, while the
+Go Publisher alone performs approved GitHub side effects. No model receives
+publication authority. See [task role assignments](task-role-assignments.md) for
+examples, gates and explicit implementation limits.

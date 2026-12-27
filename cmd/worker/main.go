@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/orchestration"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/opencode"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/workflow"
@@ -25,6 +26,7 @@ func main() {
 	once := flag.Bool("once", false, "attempt one claim, then exit")
 	handoff := flag.Bool("handoff-only", false, "explicitly send claimed runs to NEEDS_HUMAN")
 	fixture := flag.Bool("fixture-workflow", false, "run the deterministic duplicate-credit workflow with team quotas")
+	assigned := flag.String("assigned-cli-config", "", "trusted task-role CLI configuration; enables assigned workflow")
 	live := flag.Bool("live-workflow", false, "explicitly enable billed synthetic OpenCode workflow")
 	binary := flag.String("opencode", "/opt/homebrew/bin/opencode", "absolute pinned OpenCode binary")
 	gemini := flag.String("gemini-model", "gemini-3.6-flash", "explicit Gemini model ID, no fallback; minimal variant")
@@ -33,24 +35,25 @@ func main() {
 	root := flag.String("runner-state-dir", "", "absolute private durable sandbox journal root")
 	flag.Parse()
 	modes := 0
-	for _, enabled := range []bool{*handoff, *fixture, *live} {
+	for _, enabled := range []bool{*handoff, *fixture, *live, *assigned != ""} {
 		if enabled {
 			modes++
 		}
 	}
 	if modes != 1 {
-		slog.Error("select exactly one of --handoff-only, --fixture-workflow or --live-workflow")
+		slog.Error("select exactly one of --handoff-only, --fixture-workflow, --live-workflow or --assigned-cli-config")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *id, *once, *fixture, liveOptions{*live, *binary, *home, *image, *root, *gemini}); err != nil && !errors.Is(err, context.Canceled) {
+	if err := run(ctx, *id, *once, *fixture, liveOptions{Enabled: *live, Binary: *binary, Home: *home, Image: *image, Root: *root, Gemini: *gemini, AssignedConfig: *assigned}); err != nil && !errors.Is(err, context.Canceled) {
 		slog.Error("worker stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
 type liveOptions struct {
+	AssignedConfig                    string
 	Enabled                           bool
 	Binary, Home, Image, Root, Gemini string
 }
@@ -76,7 +79,7 @@ func run(ctx context.Context, id string, once bool, fixture bool, live liveOptio
 	if _, err := (postgres.Leases{DB: db}).QuarantineExpired(ctx); err != nil {
 		return err
 	}
-	w := worker.Worker{Store: postgres.Leases{DB: db, EnforceQuota: fixture || live.Enabled}, ID: id, LeaseSeconds: 30, Heartbeat: 10 * time.Second}
+	w := worker.Worker{Store: postgres.Leases{DB: db, EnforceQuota: fixture || live.Enabled || live.AssignedConfig != ""}, ID: id, LeaseSeconds: 30, Heartbeat: 10 * time.Second}
 	var step worker.Step = func(_ context.Context, run worker.Claim) (string, error) {
 		slog.Info("run requires human handling", "run_id", run.ID, "state", run.State)
 		return "NEEDS_HUMAN", nil
@@ -97,6 +100,23 @@ func run(ctx context.Context, id string, once bool, fixture bool, live liveOptio
 		assistant.Model.ID = live.Gemini
 		step = (postgres.LivePipeline{DB: db, WorkerID: id, Workflow: workflow.LiveFixture{VerifierImage: live.Image, ConfigDigest: workflow.LiveConfigurationFor(live.Image, primary, assistant), Primary: primary, Assistant: assistant, Generator: opencode.Generator{Binary: live.Binary, CredentialHome: live.Home, Timeout: 90 * time.Second}}, Verifier: func(observer workflow.VerificationObserver) workflow.LiveVerifier {
 			return workflow.SandboxVerifier{Manager: m, Observer: observer}
+		}}).Execute
+	}
+	if live.AssignedConfig != "" {
+		config, err := orchestration.LoadAssigned(live.AssignedConfig)
+		if err != nil {
+			return err
+		}
+		docker, err := exec.LookPath("docker")
+		if err != nil {
+			return err
+		}
+		factory, manager, err := orchestration.BuildAssigned(config, live.Root, docker, live.Image)
+		if err != nil {
+			return err
+		}
+		step = (postgres.LivePipeline{DB: db, WorkerID: id, Assigned: factory, Verifier: func(o workflow.VerificationObserver) workflow.LiveVerifier {
+			return workflow.SandboxVerifier{Manager: manager, Observer: o}
 		}}).Execute
 	}
 	for {

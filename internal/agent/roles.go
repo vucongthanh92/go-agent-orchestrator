@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 )
 
 type Model struct {
@@ -36,3 +37,11 @@ type Generator interface {
 type SessionGenerator interface {
 	GenerateObserved(context.Context, Profile, string, func(string) error) (Generation, error)
 }
+
+// RoleGenerator dispatches a frozen task role without disguising a Developer
+// runtime as a text generator. The caller journals the role before submission.
+type RoleGenerator interface {
+	GenerateRole(context.Context, Role, Profile, string, func(string) error) (Generation, error)
+}
+
+var ErrStopUnconfirmed = errors.New("agent runtime termination unconfirmed; quarantine required")

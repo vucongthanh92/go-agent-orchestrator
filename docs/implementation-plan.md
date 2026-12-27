@@ -168,3 +168,20 @@ an optional Go static-assets bridge. The owner is learning React; maintain the
 [Vietnamese learning guide](web/react-learning.vi.md) tied to actual components.
 No real approvals, token storage, model calls, DB migration or M6 deployment are
 part of this slice. Continue with authenticated reads only under a new scoped task.
+
+### Issue #41: assigned local CLI execution
+
+The owner selected local Claude Code, Codex CLI and Gemini CLI alongside
+OpenCode, then authorized process executors, per-task worker dispatch and offline
+full-flow integration. Task intake now persists exact role assignments; worker
+selection/approval evidence binds profiles, parent scope, runtime versions and
+Developer configuration. Text helpers and isolated Docker Developer execution
+remain separate; Docker verifies frozen tests and Go publishes after approval.
+
+Three assigned-role full-flow scenarios passed locally on PostgreSQL 16 and 19
+with real Docker verification and mock GitHub. One explicitly authorized native
+Claude Haiku probe passed with confirmed process termination. Native Codex
+text-only launch remains blocked pending an enforceable no-tools contract;
+Gemini native execution and a real online Developer proxy/image remain pending.
+The complete Go suites still encounter #35; a quota-tail observation is tracked
+separately in #42. See [execution, evidence and limits](assigned-worker.md).
