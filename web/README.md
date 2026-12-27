@@ -106,3 +106,25 @@ API request/DTO/auth work belongs to the next explicitly scoped slice.
 
 Recorded results and the existing repository-wide runtime-test blocker are in
 [web validation](../docs/web/validation.md).
+
+## Interactive mock workflow
+
+Open `/demo` after `npm run dev`, or select **Start interactive demo** on the
+workspace home. Create a synthetic task, confirm plan/test gates, simulate each
+execution step and preview a draft. Reset/cancel are local-only. Reloading or
+leaving the page clears state. No API or model requests are made.
+See the [localhost walkthrough](../docs/web/local-demo.md).
+
+## Multi-project workspace
+
+Visit `/my-tasks` or `/tasks`. Use **Demo member** and **Project scope** to explore
+8 tasks across 3 projects/2 organizations, filter work and open task details.
+Persona/membership filtering is illustrative, not authentication or authorization.
+See [multi-project walkthrough](../docs/web/multi-project-demo.md).
+
+## Tokens and budgets preview
+
+Open `/usage` for mock per-project agent usage, configured remaining token budgets
+and reset history. Task details include per-agent/per-run consumption. Provider
+quota remains unknown; reset history is illustrative and has no action button.
+See [token usage walkthrough](../docs/web/token-usage-demo.md).

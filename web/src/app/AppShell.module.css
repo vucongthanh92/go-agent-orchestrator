@@ -3,15 +3,20 @@
 }
 .skipLink {
   position: fixed;
-  top: -80px;
+  top: 8px;
   left: 16px;
   z-index: 10;
   background: var(--surface);
   padding: 10px 16px;
   border: 1px solid var(--accent);
 }
-.skipLink:focus {
-  top: 8px;
+.skipLink:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .topbar {
   display: flex;

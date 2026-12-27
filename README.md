@@ -468,3 +468,19 @@ UI remain future work. The Orca study and owner-provided Warm Editorial files
 are design references; the approved frontend foundation is tracked in issue #34. Repository contributors follow [AGENTS.md](AGENTS.md): track
 work in an issue, use `issue/{id}/{name}`, preserve verification gates and obtain
 explicit authorization for publication/deployment.
+
+### Interactive localhost UI
+
+The `/demo` route now supports a synthetic task-to-draft walkthrough, including
+separate mock plan/test/publication confirmations, cancellation and reset.
+Run `cd web && npm ci && npm run dev`, open http://localhost:5173, and select
+**Start interactive demo**. No database or model credentials are needed.
+See [local UI walkthrough](docs/web/local-demo.md).
+
+The mock workspace also offers **My Tasks**, **Project tasks**, project/member
+switchers and task detail with requester/assignee/approver and run history.
+See [multi-project walkthrough](docs/web/multi-project-demo.md).
+
+**Tokens & budgets** (`/usage`) adds synthetic task/agent token consumption,
+remaining orchestrator allowances and budget reset history. It does not represent
+provider/subscription quota. See [token usage demo](docs/web/token-usage-demo.md).
