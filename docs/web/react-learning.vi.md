@@ -233,3 +233,15 @@ chỉ giữ một mục Workspace, còn preview có URL `/preview` riêng.
 Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/`, menu
 Workspace active và reload vẫn đúng màn hình. Xác minh bằng test route trong
 `App.test.tsx` và Playwright `workspace.spec.ts`; không cần thêm nội dung học vào UI.
+
+## Slice #52A: form sửa tên với version và retry
+
+`features/onboarding/EditName.tsx` giữ draft trong state, còn `useRef` giữ request
+key/input đã gửi để retry đúng cùng một ý định. `name_version` thuộc server;
+version lúc mở form được chụp lại, không tự thay bằng version mới khi có xung đột.
+Sau HTTP 409, người dùng phải refresh và xem lại tên trước khi sửa tiếp.
+
+Bài tập tùy chọn: đọc `EditName.test.tsx`, mô phỏng 503 lần đầu rồi 200, kiểm tra
+hai request có cùng body/key; mô phỏng refresh lỗi sau Save thành công để thấy
+không có PATCH thứ hai. Xác minh bằng `npm run check` và luồng hai tab trong
+`e2e/onboarding-live.spec.ts`. Không thêm nội dung học vào giao diện sản phẩm.

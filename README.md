@@ -553,3 +553,8 @@ organizations and projects, connect a public repository and open its Inbox.
 There is no separate Workspace setup sidebar item. Existing `/onboarding`
 bookmarks redirect to Workspace; synthetic demo content lives at `/preview`.
 Edit/delete management actions are planned for a later scoped change.
+
+Workspace Management supports **Edit organization** and **Edit project** for
+local display names, with version conflicts, safe retries and atomic audit.
+See [name editing and migration 16](docs/workspace-name-editing.md).
+Repository bindings and task/run history stay unchanged; Archive/Restore is later work.

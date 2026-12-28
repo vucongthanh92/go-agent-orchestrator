@@ -178,3 +178,13 @@ STARTED before model/container submission, fence-bound completion, native sessio
 identity, logical delegation and reported usage. The live READY trigger requires
 complete matching evidence beyond the generic verification row. See the
 [live runbook](opencode-live-workflow.md) for lease/cancellation and usage semantics.
+
+## Workspace display names (issue #52 phase A)
+
+Organizations/projects have a `name_version` independent of policy/run versions.
+A rename requires the expected name version and current owner/admin/lead scope;
+only display metadata changes. `workspace_name_changes` atomically records the
+actor, resource, before/after names, resulting version, request digest/key and
+timestamp, and supplies the original idempotent replay receipt. Its composite
+project/organization reference preserves tenant binding. Audit failure rolls back
+the name/version change. See [API and concurrency contract](workspace-name-editing.md).

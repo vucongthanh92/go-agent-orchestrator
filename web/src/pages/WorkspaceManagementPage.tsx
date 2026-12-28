@@ -7,6 +7,7 @@ import {
   type OwnerSession,
   type Workspace,
 } from '../features/onboarding/api'
+import { EditName } from '../features/onboarding/EditName'
 import { CreateResource } from '../features/onboarding/CreateResource'
 import { RepositoryLink } from '../features/onboarding/RepositoryLink'
 import styles from './InboxPage.module.css'
@@ -19,6 +20,8 @@ export function WorkspaceManagementPage() {
   const [org, setOrg] = useState('')
   const [project, setProject] = useState('')
   const [busy, setBusy] = useState(true)
+  const [editing, setEditing] = useState<'organization' | 'project' | null>(null)
+  const organization = workspace.organizations.find((row) => row.id === org)
   const [error, setError] = useState('')
   const selected = workspace.projects.find((row) => row.id === project && row.org_id === org)
   const refresh = useCallback(async () => {
@@ -86,11 +89,11 @@ export function WorkspaceManagementPage() {
               <p>One local installation owner. Existing projects are preserved.</p>
             </div>
             <div className={styles.actions}>
-              <button disabled={busy} onClick={() => void action(refresh)}>
+              <button disabled={busy || editing !== null} onClick={() => void action(refresh)}>
                 Refresh workspace
               </button>
               <button
-                disabled={busy}
+                disabled={busy || editing !== null}
                 onClick={() =>
                   void action(async () => {
                     await workspaceRequest('auth/logout', mutation(session.csrf_token, {}))
@@ -112,7 +115,7 @@ export function WorkspaceManagementPage() {
                 <select
                   className={formStyles.select}
                   value={org}
-                  disabled={busy}
+                  disabled={busy || editing !== null}
                   onChange={(event) => {
                     setOrg(event.target.value)
                     setProject('')
@@ -126,11 +129,23 @@ export function WorkspaceManagementPage() {
                   ))}
                 </select>
               </label>
+              {organization && (
+                <EditName
+                  key={organization.id}
+                  kind="organization"
+                  resource={organization}
+                  csrf={session.csrf_token}
+                  disabled={busy || (editing !== null && editing !== 'organization')}
+                  onEditing={(active) => setEditing(active ? 'organization' : null)}
+                  onRefresh={refresh}
+                />
+              )}
               {workspace.organizations.length === 0 && (
                 <p>No organizations yet. Create your first workspace organization.</p>
               )}
             </section>
             <CreateResource
+              disabled={busy || editing !== null}
               title="Create organization"
               path="onboarding/organizations"
               csrf={session.csrf_token}
@@ -150,7 +165,7 @@ export function WorkspaceManagementPage() {
                   <select
                     className={formStyles.select}
                     value={project}
-                    disabled={busy}
+                    disabled={busy || editing !== null}
                     onChange={(event) => setProject(event.target.value)}
                   >
                     <option value="">Select a project</option>
@@ -163,6 +178,17 @@ export function WorkspaceManagementPage() {
                       ))}
                   </select>
                 </label>
+                {selected && (
+                  <EditName
+                    key={selected.id}
+                    kind="project"
+                    resource={selected}
+                    csrf={session.csrf_token}
+                    disabled={busy || (editing !== null && editing !== 'project')}
+                    onEditing={(active) => setEditing(active ? 'project' : null)}
+                    onRefresh={refresh}
+                  />
+                )}
                 <p>
                   Unlinked projects stay disabled. New projects start with a zero dispatch budget
                   until configured by trusted local administration.
@@ -170,6 +196,7 @@ export function WorkspaceManagementPage() {
               </section>
               <CreateResource
                 key={org}
+                disabled={busy || editing !== null}
                 title="Create project"
                 path="onboarding/projects"
                 parent={{ org_id: org }}
@@ -193,7 +220,7 @@ export function WorkspaceManagementPage() {
                   </p>
                   <button
                     className={styles.primary}
-                    disabled={busy || !selected.enabled}
+                    disabled={busy || editing !== null || !selected.enabled}
                     onClick={() =>
                       void action(async () => {
                         await workspaceRequest(

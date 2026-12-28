@@ -56,6 +56,49 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('checkbox').check()
   await link.click()
   await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
+  const renamedOrg = `Renamed organization ${testInfo.project.name}`
+  const renamedProject = `Renamed project ${testInfo.project.name}`
+  const latestProject = `Latest project ${testInfo.project.name}`
+  await page.getByRole('button', { name: 'Edit organization', exact: true }).click()
+  await expect(page.getByLabel('New organization name')).toHaveValue(
+    `Browser organization ${testInfo.project.name}`,
+  )
+  await page.getByLabel('New organization name').fill('Discard this change')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit organization', exact: true }).click()
+  await page.getByLabel('New organization name').fill(renamedOrg)
+  await page.getByRole('button', { name: 'Save name', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit organization', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('combobox', { name: 'Organization', exact: true }).locator('option:checked'),
+  ).toHaveText(renamedOrg)
+  await page.getByRole('button', { name: 'Edit project', exact: true }).click()
+  await page.getByLabel('New project name').fill(renamedProject)
+  await page.getByRole('button', { name: 'Save name', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit project', exact: true })).toBeVisible()
+  const stale = await page.context().newPage()
+  stale.on('pageerror', (error) => errors.push(error.message))
+  await stale.goto('/')
+  await stale
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption({ label: renamedOrg })
+  await stale
+    .getByRole('combobox', { name: 'Project', exact: true })
+    .selectOption({ label: renamedProject })
+  await stale.getByRole('button', { name: 'Edit project', exact: true }).click()
+  await stale.getByLabel('New project name').fill('Stale proposal')
+  await page.getByRole('button', { name: 'Edit project', exact: true }).click()
+  await page.getByLabel('New project name').fill(latestProject)
+  await page.getByRole('button', { name: 'Save name', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit project', exact: true })).toBeVisible()
+  await stale.getByRole('button', { name: 'Save name', exact: true }).click()
+  await expect(stale.getByRole('alert')).toContainText('This name or request changed elsewhere')
+  await expect(stale.getByRole('button', { name: 'Retry same save', exact: true })).toBeDisabled()
+  await stale.getByRole('button', { name: 'Refresh current names', exact: true }).click()
+  await expect(
+    stale.getByRole('combobox', { name: 'Project', exact: true }).locator('option:checked'),
+  ).toHaveText(latestProject)
+  await stale.close()
   await page.getByRole('button', { name: 'Open project Inbox', exact: true }).click()
   await expect(page.getByText('Local Inbox loaded', { exact: true })).toBeVisible()
   await expect(page.getByText('https://github.com/fixture/public', { exact: true })).toBeVisible()
@@ -68,10 +111,10 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
   await page
     .getByRole('combobox', { name: 'Organization', exact: true })
-    .selectOption({ label: `Browser organization ${testInfo.project.name}` })
+    .selectOption({ label: renamedOrg })
   await page
     .getByRole('combobox', { name: 'Project', exact: true })
-    .selectOption({ label: `Browser project ${testInfo.project.name}` })
+    .selectOption({ label: latestProject })
   await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('offline-onboarding.png'), fullPage: true })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()

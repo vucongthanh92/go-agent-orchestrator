@@ -209,6 +209,37 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		}
 		return keys[0]
 	}
+
+	for _, resource := range []struct{ Path, Kind string }{{"organizations", "organization"}, {"projects", "project"}} {
+		mux.HandleFunc("PATCH /v1/ui/workspace/"+resource.Path+"/{resource_id}", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+			var input struct {
+				Name     string `json:"name"`
+				Expected *int64 `json:"expected_version"`
+			}
+			if !decodeUI(w, r, &input) {
+				return
+			}
+			if input.Expected == nil || !uuidPattern.MatchString(r.PathValue("resource_id")) {
+				writeJSON(w, 400, map[string]string{"error": "resource and expected_version required"})
+				return
+			}
+			key := requestKey(w, r)
+			if key == "" {
+				return
+			}
+			receipt, err := store.RenameWorkspace(r.Context(), s.UserID, key, resource.Kind, r.PathValue("resource_id"), input.Name, *input.Expected)
+			switch {
+			case err == nil:
+				writeJSON(w, 200, receipt)
+			case errors.Is(err, postgres.ErrWorkspaceName):
+				writeJSON(w, 400, map[string]string{"error": "name must contain 1-120 UTF-8 bytes without surrounding spaces or control characters"})
+			case errors.Is(err, postgres.ErrNameConflict):
+				writeJSON(w, 409, map[string]string{"error": "name or request changed; refresh Workspace before editing", "code": "name_conflict"})
+			default:
+				fail(w, err)
+			}
+		}))
+	}
 	mux.HandleFunc("POST /v1/ui/onboarding/organizations", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		var input struct {
 			Name string `json:"name"`

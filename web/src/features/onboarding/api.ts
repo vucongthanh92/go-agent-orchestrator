@@ -10,11 +10,12 @@ export type LoginStatus = {
   setup_required: boolean
   session: OwnerSession | null
 }
-export type Organization = { id: string; name: string }
+export type Organization = { id: string; name: string; name_version: number }
 export type Project = {
   id: string
   org_id: string
   name: string
+  name_version: number
   repository: string
   enabled: boolean
   repository_id: number | null
