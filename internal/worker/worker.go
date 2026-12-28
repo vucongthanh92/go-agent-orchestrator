@@ -142,6 +142,9 @@ func (w Worker) renewUntilStopped(ctx context.Context, run Claim) error {
 			requested, err := w.Store.CancellationRequested(rpcCtx, w.ID, run)
 			if err != nil {
 				cancel()
+				if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+					return nil
+				}
 				return err
 			}
 			if requested {
