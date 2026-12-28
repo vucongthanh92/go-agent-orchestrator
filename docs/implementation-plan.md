@@ -208,3 +208,10 @@ claim is authorized by trusted CLI; browser sessions, resumable organization/
 project setup and immutable repo bindings stay separate from source registration,
 model dispatch, approval and publication. See [setup, contracts and offline
 acceptance](github-login.md). Real provider consent requires owner configuration.
+
+### Issue #52 phase A: workspace display-name editing
+
+Owner approved organization/project name editing after PR #51. Scope is GORM
+metadata mutations with current authorization, expected name versions, atomic
+audit/idempotency and Web Save/Cancel/conflict/retry behavior. Archive/restore
+remains deferred. See [API, migration and acceptance](workspace-name-editing.md).

@@ -6,10 +6,11 @@ type Props = {
   title: string
   path: string
   csrf: string
+  disabled?: boolean
   parent?: { org_id: string }
   onCreated: (id: string) => Promise<void>
 }
-export function CreateResource({ title, path, csrf, parent, onCreated }: Props) {
+export function CreateResource({ title, path, csrf, parent, onCreated, disabled = false }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [frozen, setFrozen] = useState(false)
@@ -47,9 +48,15 @@ export function CreateResource({ title, path, csrf, parent, onCreated }: Props) 
       <form onSubmit={(event) => void create(event)}>
         <label>
           {title === 'Create organization' ? 'Organization name' : 'Project name'}
-          <input name="name" required maxLength={120} readOnly={frozen} disabled={busy} />
+          <input
+            name="name"
+            required
+            maxLength={120}
+            readOnly={frozen}
+            disabled={busy || disabled}
+          />
         </label>
-        <button className={styles.primary} disabled={busy}>
+        <button className={styles.primary} disabled={busy || disabled}>
           {busy ? 'Saving…' : frozen ? 'Retry same request' : title}
         </button>
       </form>

@@ -280,3 +280,7 @@ local session/API and never fills a missing session with sample organizations.
 Future edit/delete capabilities belong in this same management screen, under a
 separately scoped change with appropriate permissions and confirmation; this
 navigation update adds no destructive operation.
+
+Workspace Management also supports [editing local organization/project names](workspace-name-editing.md)
+under issue #52 phase A. This requires pending tracked migration 16; OAuth settings
+and repository bindings do not change.

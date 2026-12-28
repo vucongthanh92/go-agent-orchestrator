@@ -71,7 +71,10 @@ it.each(['/', '/onboarding'])(
               active_project_id: null,
             },
           }
-        : { organizations: [{ id: 'org-1', name: 'My organization' }], projects: [] }
+        : {
+            organizations: [{ id: 'org-1', name: 'My organization', name_version: 0 }],
+            projects: [],
+          }
       return new Response(JSON.stringify(body))
     })
     renderApp(path)
