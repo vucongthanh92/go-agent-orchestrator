@@ -113,3 +113,16 @@ run and baseline CI do not complete L0's repeated-release stability gate.
 Next review slices should investigate those paths independently, without
 broadening this patch. No application migration was performed. Publication of
 this first fix is separately owner-authorized; merge remains a human decision.
+
+## Next scoped L0 fix after PR #56
+
+Main `77c0d2b` contains PR #56; its PR/main CI passed. The owner closed #42
+because its original quota-tail failure was not reproduced; that decision does
+not establish a production quota fix. Issue #45 remains unresolved.
+[Issue #57 heartbeat cancellation](l0-heartbeat-cancellation.md) now tracks a
+separately reproduced worker race: deliberate heartbeat shutdown can make the
+cancellation probe return context.Canceled and prevent completed-step persistence.
+This slice retains real errors, cancellation, fence, quarantine and quota gates.
+Its evidence does not establish that every historical database failure shares
+this cause. No later milestone is authorized. The owner separately authorized
+commit, push and a PR for #57; merge remains a human decision.
