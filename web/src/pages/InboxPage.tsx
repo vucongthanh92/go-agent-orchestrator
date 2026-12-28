@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   forwardCommand,
@@ -57,7 +58,12 @@ export function InboxPage() {
       setNotice('Project-scoped local session. Other workspace screens remain previews.')
     } catch (e) {
       setFresh(false)
-      if (e instanceof InboxError && e.status === 401) {
+      if (e instanceof InboxError && e.status === 409) {
+        clear()
+        setAvailable(false)
+        setError('Select a linked project in Workspace setup to open its Inbox.')
+        setNotice('Workspace setup required.')
+      } else if (e instanceof InboxError && e.status === 401) {
         clear()
         setAvailable(true)
         setNotice('Pair this browser with your local project.')
@@ -86,7 +92,12 @@ export function InboxPage() {
       .catch((e: unknown) => {
         if (!mounted) return
         setFresh(false)
-        if (e instanceof InboxError && e.status === 401) {
+        if (e instanceof InboxError && e.status === 409) {
+          clear()
+          setAvailable(false)
+          setError('Select a linked project in Workspace setup to open its Inbox.')
+          setNotice('Workspace setup required.')
+        } else if (e instanceof InboxError && e.status === 401) {
           clear()
           setAvailable(true)
           setNotice('Pair this browser with your local project.')
@@ -243,6 +254,10 @@ export function InboxPage() {
       {!session ? (
         <div className={styles.setup}>
           <section className={styles.card}>
+            <p>
+              <Link to="/login">Sign in with GitHub</Link> ·{' '}
+              <Link to="/onboarding">Set up or switch project</Link>
+            </p>
             <h2>Pair local workspace</h2>
             <p>
               Use the one-time code issued by your local administrator. It expires after five
@@ -277,8 +292,8 @@ export function InboxPage() {
               Check connection
             </button>
             <p className={styles.small}>
-              No API/provider token is stored in this browser. This is a local pairing bridge;
-              social sign-in comes later.
+              No API/provider token is stored in this browser. GitHub owner sign-in is also
+              available when configured.
             </p>
           </section>
           <section className={styles.card}>
@@ -297,8 +312,8 @@ export function InboxPage() {
             </p>
             <pre>go run ./cmd/ui-pair --project &lt;project-id&gt; --user &lt;lead-user-id&gt;</pre>
             <p className={styles.small}>
-              Paste only the returned one-time pairing code. Full account and organization
-              onboarding is not implemented here.
+              Paste only the returned one-time pairing code. For organization, project and
+              repository setup, use Workspace setup.
             </p>
           </section>
         </div>
@@ -313,6 +328,7 @@ export function InboxPage() {
               </small>
             </div>
             <div className={styles.actions}>
+              <Link to="/onboarding">Switch project</Link>
               <button onClick={() => void refresh()} disabled={busy}>
                 Refresh Inbox
               </button>

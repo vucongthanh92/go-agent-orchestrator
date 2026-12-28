@@ -20,7 +20,10 @@ import (
 
 const uiCookie = "gao_local_inbox"
 
-type LocalUIConfig struct{ Origin, IngressBaseURL string }
+type LocalUIConfig struct {
+	Origin, IngressBaseURL string
+	Owner                  *postgres.GitHubOwner
+}
 
 func localHTTP(raw string) bool {
 	u, err := url.Parse(raw)
@@ -66,6 +69,10 @@ func NewLocalUI(db *gorm.DB, config LocalUIConfig) (http.Handler, error) {
 	mux := http.NewServeMux()
 	busy := make(chan struct{}, 4)
 	mux.HandleFunc("POST /v1/ui/session", func(w http.ResponseWriter, r *http.Request) {
+		if config.Owner != nil && hasCookie(r, ownerCookie) {
+			writeJSON(w, 409, map[string]string{"error": "sign out of owner session before pairing"})
+			return
+		}
 		select {
 		case busy <- struct{}{}:
 			defer func() { <-busy }()
@@ -96,10 +103,23 @@ func NewLocalUI(db *gorm.DB, config LocalUIConfig) (http.Handler, error) {
 	})
 	protected := func(next func(http.ResponseWriter, *http.Request, postgres.UISession)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			session, err := store.Session(r.Context(), cookieToken(r))
+			var session postgres.UISession
+			var err error
+			if config.Owner != nil && hasCookie(r, ownerCookie) {
+				session, err = config.Owner.InboxSession(r.Context(), namedCookie(r, ownerCookie))
+			} else {
+				session, err = store.Session(r.Context(), cookieToken(r))
+			}
 			if err != nil {
+				if errors.Is(err, postgres.ErrOnboarding) {
+					writeJSON(w, 409, map[string]string{"error": "onboarding_required"})
+					return
+				}
 				if errors.Is(err, postgres.ErrForbidden) {
 					sessionCookie(w, "", -1)
+					if config.Owner != nil && hasCookie(r, ownerCookie) {
+						ownerSessionCookie(w, "", -1)
+					}
 					writeJSON(w, 401, map[string]string{"error": "local session required"})
 				} else {
 					writeJSON(w, 503, map[string]string{"error": "session unavailable"})
@@ -115,11 +135,20 @@ func NewLocalUI(db *gorm.DB, config LocalUIConfig) (http.Handler, error) {
 	}
 	mux.HandleFunc("GET /v1/ui/session", protected(func(w http.ResponseWriter, r *http.Request, s postgres.UISession) { writeJSON(w, 200, s) }))
 	mux.HandleFunc("POST /v1/ui/logout", protected(func(w http.ResponseWriter, r *http.Request, s postgres.UISession) {
-		if store.Logout(r.Context(), cookieToken(r)) != nil {
+		var err error
+		if config.Owner != nil && hasCookie(r, ownerCookie) {
+			err = config.Owner.Logout(r.Context(), namedCookie(r, ownerCookie))
+		} else {
+			err = store.Logout(r.Context(), cookieToken(r))
+		}
+		if err != nil {
 			writeJSON(w, 503, map[string]string{"error": "disconnect unavailable"})
 			return
 		}
 		sessionCookie(w, "", -1)
+		if config.Owner != nil && hasCookie(r, ownerCookie) {
+			ownerSessionCookie(w, "", -1)
+		}
 		writeJSON(w, 200, map[string]string{"status": "disconnected"})
 	}))
 	mux.HandleFunc("GET /v1/ui/sources", protected(func(w http.ResponseWriter, r *http.Request, s postgres.UISession) {

@@ -1,0 +1,445 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/auth"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
+	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
+	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
+)
+
+type offlineGitHub struct {
+	mu        sync.Mutex
+	verifiers map[string]bool
+	exchanges int
+}
+
+func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	body := ""
+	status := 200
+	switch {
+	case r.URL.String() == "https://github.com/login/oauth/access_token":
+		if r.ParseForm() != nil || !f.verifiers[r.Form.Get("code_verifier")] || r.Form.Get("client_secret") != "offline-secret" {
+			return nil, fmt.Errorf("offline PKCE contract rejected")
+		}
+		f.exchanges++
+		body = `{"access_token":"offline-owner-token","token_type":"bearer","scope":"read:user","expires_in":3600}`
+		if r.Form.Get("code") == "wrong-owner" {
+			body = strings.ReplaceAll(body, "offline-owner-token", "offline-wrong-token")
+		}
+	case r.URL.String() == "https://api.github.com/user":
+		body = `{"id":123,"login":"fixture-owner"}`
+		if r.Header.Get("Authorization") == "Bearer offline-wrong-token" {
+			body = `{"id":456,"login":"other-owner"}`
+		}
+	case r.URL.Host == "api.github.com" && r.URL.Path == "/user/repos":
+		if r.URL.Query().Get("visibility") != "public" {
+			return nil, fmt.Errorf("public filter required")
+		}
+		body = `[{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}]`
+	case r.URL.String() == "https://api.github.com/repositories/701":
+		body = `{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}`
+	case r.URL.String() == "https://api.github.com/repositories/702":
+		body = `{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}`
+	default:
+		return nil, fmt.Errorf("unexpected offline provider endpoint")
+	}
+	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+type offlineLogin struct {
+	gh.OAuth
+	fake *offlineGitHub
+}
+
+func (f offlineLogin) Authorize(state, verifier string) string {
+	f.fake.mu.Lock()
+	f.fake.verifiers[verifier] = true
+	f.fake.mu.Unlock()
+	return f.OAuth.Authorize(state, verifier)
+}
+
+func TestGitHubOwnerOffline(t *testing.T) {
+	dsn := os.Getenv("GITHUB_UI_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires empty migrated agent_orchestrator_test_github_ui_* schema")
+	}
+	db, closeDB, err := postgres.Open(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	var schema string
+	if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil || !strings.HasPrefix(schema, "agent_orchestrator_test_github_ui_") {
+		t.Fatal("unexpected test schema")
+	}
+	var users int64
+	if err := db.Table("users").Count(&users).Error; err != nil || users != 0 {
+		t.Fatal("requires empty fixture schema")
+	}
+	vault, _ := auth.NewVault(bytes.Repeat([]byte{27}, 32))
+	store := postgres.GitHubOwner{DB: db, Vault: vault}
+	server := httptest.NewUnstartedServer(nil)
+	origin := "http://" + server.Listener.Addr().String()
+	fake := &offlineGitHub{verifiers: map[string]bool{}}
+	login := offlineLogin{OAuth: gh.OAuth{ClientID: "offline-client", ClientSecret: "offline-secret", Callback: origin + callbackPath, Transport: fake}, fake: fake}
+	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = handler
+	if os.Getenv("GITHUB_UI_BROWSER_TEST") == "1" {
+		assets, err := webassets.Files()
+		if err != nil {
+			t.Fatal("build assets with webassets tag")
+		}
+		server.Config.Handler, err = webui.New(handler, assets)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	server.Start()
+	defer server.Close()
+	perform := func(method, path, body, csrf, key string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
+		if method != "GET" {
+			r.Header.Set("Origin", origin)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-Token", csrf)
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	assertCode := func(w *httptest.ResponseRecorder, want int) {
+		t.Helper()
+		if w.Code != want {
+			t.Fatalf("HTTP status %d want %d (%s)", w.Code, want, w.Body.String())
+		}
+	}
+	cookie := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
+		t.Helper()
+		for _, c := range w.Result().Cookies() {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatal("missing cookie")
+		return nil
+	}
+	start := func(setup string) (string, *http.Cookie) {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]string{"setup_code": setup})
+		w := perform("POST", "/v1/ui/auth/github/start", string(raw), "", "")
+		assertCode(w, 200)
+		var out map[string]string
+		if json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatal("start JSON")
+		}
+		u, _ := url.Parse(out["authorize_url"])
+		if u.Host != "github.com" || u.Query().Get("scope") != "read:user" {
+			t.Fatal("authorize scope")
+		}
+		c := cookie(w, flowCookie)
+		if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != callbackPath {
+			t.Fatal("flow cookie boundary")
+		}
+		return u.Query().Get("state"), c
+	}
+	callback := func(state, code string, c *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		return perform("GET", callbackPath+"?state="+url.QueryEscape(state)+"&code="+url.QueryEscape(code), "", "", "", c)
+	}
+	setup, err := store.IssueSetup(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCode(perform("POST", "/v1/ui/auth/github/start", `{"setup_code":"invalid"}`, "", ""), 403)
+	// Denial consumes the flow but does not claim the installation or consume setup.
+	state, flow := start(setup)
+	denied := perform("GET", callbackPath+"?state="+state+"&error=access_denied", "", "", "", flow)
+	assertCode(denied, 303)
+	if !strings.Contains(denied.Header().Get("Location"), "result=denied") {
+		t.Fatal("denial not reported")
+	}
+	assertCode(callback(state, "fixture-code", flow), 303)
+	if fake.exchanges != 0 {
+		t.Fatal("denied flow was exchanged")
+	}
+	state, flow = start(setup)
+	forged := *flow
+	forged.Value = strings.Repeat("0", 64)
+	assertCode(callback(state, "fixture-code", &forged), 303)
+	if fake.exchanges != 0 {
+		t.Fatal("browser binding bypassed")
+	}
+	expiredState, expiredCookie := start(setup)
+	if err := db.Exec("UPDATE github_login_flows SET expires_at=clock_timestamp()-interval '1 second' WHERE digest=?", inbox.Digest([]byte(expiredState))).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(callback(expiredState, "fixture-code", expiredCookie), 303)
+	if fake.exchanges != 0 {
+		t.Fatal("expired callback exchanged")
+	}
+	// The same callback races with itself; exactly one exchange/session may succeed.
+	var wg sync.WaitGroup
+	results := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); results <- callback(state, "fixture-code", flow) }()
+	}
+	wg.Wait()
+	close(results)
+	var owner *http.Cookie
+	for w := range results {
+		if w.Header().Get("Location") == origin+"/onboarding" {
+			if owner != nil {
+				t.Fatal("duplicate login")
+			}
+			owner = cookie(w, ownerCookie)
+		}
+	}
+	if owner == nil || fake.exchanges != 1 {
+		t.Fatal("single-use callback failed")
+	}
+	if !owner.HttpOnly || owner.SameSite != http.SameSiteStrictMode {
+		t.Fatal("owner cookie boundary")
+	}
+	if _, err := store.IssueSetup(t.Context(), ""); err == nil {
+		t.Fatal("claimed installation re-enrolled")
+	}
+	assertCode(perform("GET", "/v1/ui/session", "", "", "", owner), 409)
+	// The browser cookie cannot authenticate the private bearer API.
+	privateRequest := httptest.NewRequest("GET", origin+"/v1/projects/00000000-0000-0000-0000-000000000001/inbox", nil)
+	privateRequest.AddCookie(owner)
+	privateResponse := httptest.NewRecorder()
+	NewTeam(db).ServeHTTP(privateResponse, privateRequest)
+	assertCode(privateResponse, 401)
+	assertCode(perform("GET", "/v1/ui/onboarding", "", "", "", owner, owner), 401)
+	current, err := store.Session(t.Context(), owner.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stable provider identity, rather than email/login names, controls subsequent sign-in.
+	state, flow = start("")
+	wrong := callback(state, "wrong-owner", flow)
+	if !strings.Contains(wrong.Header().Get("Location"), "result=failed") {
+		t.Fatal("other GitHub identity accepted")
+	}
+	state, flow = start("")
+	relogin := callback(state, "fixture-code", flow)
+	assertCode(relogin, 303)
+	newOwner := cookie(relogin, ownerCookie)
+	newSession, err := store.Session(t.Context(), newOwner.Value)
+	if err != nil || newSession.UserID != current.UserID {
+		t.Fatal("identity did not resume owner")
+	}
+	mutation := func(path, body, key string) *httptest.ResponseRecorder {
+		return perform("POST", "/v1/ui/"+path, body, current.CSRF, key, owner)
+	}
+	extractID := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		assertCode(w, 200)
+		var out struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &out) != nil || out.ID == "" {
+			t.Fatal("missing resource receipt")
+		}
+		return out.ID
+	}
+	assertCode(perform("POST", "/v1/ui/onboarding/organizations", `{"name":"No CSRF"}`, "", "csrf", owner), 403)
+	org := extractID(mutation("onboarding/organizations", `{"name":"Personal"}`, "create-org"))
+	if replay := extractID(mutation("onboarding/organizations", `{"name":"Personal"}`, "create-org")); replay != org {
+		t.Fatal("duplicate organization on replay")
+	}
+	assertCode(mutation("onboarding/organizations", `{"name":"Changed"}`, "create-org"), 409)
+	ids := make(chan string, 2)
+	failures := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			id, err := store.CreateOrganization(t.Context(), current.UserID, "concurrent-org", "Concurrent fixture")
+			ids <- id
+			failures <- err
+		}()
+	}
+	wg.Wait()
+	firstID, secondID := <-ids, <-ids
+	if err := <-failures; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-failures; err != nil {
+		t.Fatal(err)
+	}
+	if firstID == "" || firstID != secondID {
+		t.Fatal("concurrent organization creation duplicated resource")
+	}
+
+	projectBody := fmt.Sprintf(`{"org_id":%q,"name":"Control plane"}`, org)
+	project := extractID(mutation("onboarding/projects", projectBody, "create-project"))
+	if replay := extractID(mutation("onboarding/projects", projectBody, "create-project")); replay != project {
+		t.Fatal("duplicate project on replay")
+	}
+	assertCode(mutation("onboarding/active-project", fmt.Sprintf(`{"project_id":%q}`, project), ""), 403)
+	assertCode(perform("GET", "/v1/ui/onboarding/repositories", "", "", "", owner), 200)
+	assertCode(mutation("onboarding/repository", fmt.Sprintf(`{"project_id":%q,"repository_id":702}`, project), "private-repo"), 400)
+	linkBody := fmt.Sprintf(`{"project_id":%q,"repository_id":701}`, project)
+	if extractID(mutation("onboarding/repository", linkBody, "public-link")) != project {
+		t.Fatal("wrong link")
+	}
+	assertCode(mutation("onboarding/repository", linkBody, "public-link"), 200)
+	assertCode(mutation("onboarding/repository", linkBody, "second-link"), 409)
+	assertCode(mutation("onboarding/active-project", fmt.Sprintf(`{"project_id":%q}`, project), ""), 200)
+	assertCode(perform("GET", "/v1/ui/session", "", "", "", owner), 200)
+	// Cross-organization/project scope and explicit preservation of legacy identities.
+	var outsider, foreignOrg, foreignProject string
+	if err := db.Raw("INSERT INTO users VALUES(gen_random_uuid(),'legacy-fixture','Legacy user') RETURNING id::text").Row().Scan(&outsider); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw("INSERT INTO organizations(id,name) VALUES(gen_random_uuid(),'Foreign') RETURNING id::text").Row().Scan(&foreignOrg); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw("INSERT INTO projects(id,org_id,repo_provider,repo_external_id,canonical_url,target_branch) VALUES(gen_random_uuid(),?,'github','fixture/public','https://github.com/fixture/public','legacy-main') RETURNING id::text", foreignOrg).Row().Scan(&foreignProject); err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation("onboarding/projects", fmt.Sprintf(`{"org_id":%q,"name":"Forbidden"}`, foreignOrg), "foreign-project"), 403)
+	assertCode(mutation("onboarding/repository", fmt.Sprintf(`{"project_id":%q,"repository_id":701}`, foreignProject), "foreign-link"), 403)
+	assertCode(mutation("onboarding/active-project", fmt.Sprintf(`{"project_id":%q}`, foreignProject), ""), 403)
+	if err := db.Exec("INSERT INTO organization_members(org_id,user_id,role) VALUES(?,?,'admin');", foreignOrg, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO project_members VALUES(?,?,'project_lead')", foreignProject, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation("onboarding/repository", fmt.Sprintf(`{"project_id":%q,"repository_id":701}`, foreignProject), "legacy-link"), 200)
+	var legacy struct{ RepoExternalID, TargetBranch string }
+	if err := db.Table("projects").Where("id=?", foreignProject).Take(&legacy).Error; err != nil || legacy.RepoExternalID != "fixture/public" || legacy.TargetBranch != "legacy-main" {
+		t.Fatal("legacy project was retargeted")
+	}
+	// Existing signed ingress + owner browser session -> explicit one-task conversion.
+	source := incomingSource("github")
+	source.ProjectID = project
+	source.OwnerID = current.UserID
+	source.ContainerID = "701"
+	incoming := postgres.Incoming{DB: db}
+	if err := incoming.RegisterSource(t.Context(), source); err != nil {
+		t.Fatal(err)
+	}
+	ingress, err := NewIngress(incoming, []inbox.Source{source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := bytes.ReplaceAll(githubIncoming("Owner signed request", "2026-12-28T12:00:00Z"), []byte(`"id":123,"full_name":"fixture/repo"`), []byte(`"id":701,"full_name":"fixture/public"`))
+	r := httptest.NewRequest("POST", "/webhooks/github/"+source.ID, bytes.NewReader(raw))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-GitHub-Event", "issues")
+	r.Header.Set("X-GitHub-Delivery", "owner-offline")
+	r.Header.Set("X-Hub-Signature-256", signIncoming(raw, source.Secret))
+	w := httptest.NewRecorder()
+	ingress.ServeHTTP(w, r)
+	assertCode(w, 202)
+	result := perform("GET", "/v1/ui/inbox", "", "", "", owner)
+	assertCode(result, 200)
+	var items struct {
+		Items []inbox.Item `json:"items"`
+	}
+	if err := json.Unmarshal(result.Body.Bytes(), &items); err != nil || len(items.Items) != 1 {
+		t.Fatal("signed Inbox missing")
+	}
+	item := items.Items[0]
+	taskBody := fmt.Sprintf(`{"accepted_revision":%q,"base_sha":%q}`, item.Revision, strings.Repeat("b", 40))
+	taskPath := "inbox/" + item.ID + "/tasks"
+	first := mutation(taskPath, taskBody, "owner-task")
+	assertCode(first, 202)
+	second := mutation(taskPath, taskBody, "owner-task")
+	assertCode(second, 202)
+	if !bytes.Equal(first.Body.Bytes(), second.Body.Bytes()) {
+		t.Fatal("task replay changed receipt")
+	}
+	var count int64
+	if err := db.Table("tasks").Count(&count).Error; err != nil || count != 1 {
+		t.Fatal("duplicate task or unsolicited dispatch")
+	}
+	var credential []byte
+	if err := db.Table("owner_github_credentials").Select("token").Row().Scan(&credential); err != nil || bytes.Contains(credential, []byte("offline-owner-token")) {
+		t.Fatal("provider credential not encrypted")
+	}
+	assertCode(perform("GET", "/v1/ui/onboarding", "", "", "", owner), 200)
+	// Replays must still satisfy current authorization, not only match an old receipt.
+	if err := db.Exec("UPDATE organization_members SET role='member' WHERE org_id=? AND user_id=?", org, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation("onboarding/projects", projectBody, "create-project"), 403)
+	if err := db.Exec("UPDATE organization_members SET role='admin' WHERE org_id=? AND user_id=?", org, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE project_members SET role='viewer' WHERE project_id=? AND user_id=?", project, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation("onboarding/repository", linkBody, "public-link"), 403)
+	if err := db.Exec("UPDATE project_members SET role='project_lead' WHERE project_id=? AND user_id=?", project, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var budget int64
+	if err := db.Table("quota_accounts").Select("limit_units").Where("project_id=? AND user_id=?", project, current.UserID).Row().Scan(&budget); err != nil || budget != 0 {
+		t.Fatal("onboarding granted a dispatch budget")
+	}
+	if err := db.Exec("UPDATE owner_github_credentials SET expires_at=clock_timestamp()-interval '1 second'").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(perform("GET", "/v1/ui/onboarding/repositories", "", "", "", owner), 401)
+	// Role downgrade and revocation take effect on existing sessions.
+	if err := db.Exec("UPDATE project_members SET role='viewer' WHERE project_id=? AND user_id=?", project, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(perform("GET", "/v1/ui/session", "", "", "", owner), 401)
+	if err := db.Exec("UPDATE project_members SET role='project_lead' WHERE project_id=? AND user_id=?", project, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation("auth/logout", `{}`, ""), 200)
+	assertCode(perform("GET", "/v1/ui/onboarding", "", "", "", owner), 401)
+	if err := db.Exec("UPDATE owner_ui_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE digest=?", inbox.Digest([]byte(newOwner.Value))).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(perform("GET", "/v1/ui/onboarding", "", "", "", newOwner), 401)
+	if os.Getenv("GITHUB_UI_BROWSER_TEST") == "1" {
+		root, err := filepath.Abs("../..")
+		if err != nil {
+			t.Fatal(err)
+		}
+		command := exec.CommandContext(t.Context(), "npm", "exec", "--", "playwright", "test", "--config=playwright.onboarding.config.ts")
+		command.Dir = filepath.Join(root, "web")
+		command.Env = append(os.Environ(), "GITHUB_UI_BASE_URL="+server.URL)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("offline browser failed: %v\n%s", err, output)
+		}
+		t.Log(string(output))
+	}
+}

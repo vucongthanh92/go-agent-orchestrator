@@ -200,3 +200,11 @@ by the preview change. See [contracts and acceptance](local-onboarding.md).
 The #44 Web Inbox now has an explicitly approved local pairing/session bridge,
 source receipt metadata and confirmed task intake. Other screens/social login
 remain pending. Migration 14 is tracked; see [browser setup](web/inbox.md).
+
+### Issue #48: local GitHub owner and onboarding
+
+Separate OAuth App, `read:user` only, public repositories only. Local owner
+claim is authorized by trusted CLI; browser sessions, resumable organization/
+project setup and immutable repo bindings stay separate from source registration,
+model dispatch, approval and publication. See [setup, contracts and offline
+acceptance](github-login.md). Real provider consent requires owner configuration.

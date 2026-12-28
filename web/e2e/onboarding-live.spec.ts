@@ -1,0 +1,76 @@
+import { expect, test } from '@playwright/test'
+
+test('offline GitHub sign-in resumes organization, project, public repo and Inbox', async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  test.skip(!process.env.GITHUB_UI_BASE_URL, 'requires the opt-in offline Go/PostgreSQL harness')
+  const errors: string[] = []
+  const unexpected: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // Only the consent navigation is intercepted. Every app request uses real Go/PostgreSQL.
+  await page.route('https://github.com/**', async (route) => {
+    const url = new URL(route.request().url())
+    expect(url.pathname).toBe('/login/oauth/authorize')
+    expect(url.searchParams.get('scope')).toBe('read:user')
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(url.searchParams.has('client_secret')).toBe(false)
+    await route.fulfill({
+      status: 302,
+      headers: {
+        location: `${baseURL}/v1/ui/auth/github/callback?state=${encodeURIComponent(url.searchParams.get('state')!)}&code=fixture-code`,
+      },
+    })
+  })
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin !== new URL(baseURL!).origin && url.origin !== 'https://github.com')
+      unexpected.push(url.origin)
+  })
+  await page.goto('/login')
+  await page.getByRole('button', { name: 'Sign in with GitHub', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+  await expect(page.getByText('fixture-owner', { exact: true })).toBeVisible()
+  await page
+    .getByLabel('Organization name', { exact: true })
+    .fill(`Browser organization ${testInfo.project.name}`)
+  await page.getByRole('button', { name: 'Create organization', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).not.toHaveValue(
+    '',
+  )
+  await page
+    .getByLabel('Project name', { exact: true })
+    .fill(`Browser project ${testInfo.project.name}`)
+  await page.getByRole('button', { name: 'Create project', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Connect a public repository' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Public repository', exact: true }).selectOption('701')
+  const link = page.getByRole('button', { name: 'Link repository', exact: true })
+  await expect(link).toBeDisabled()
+  await page.getByRole('checkbox').check()
+  await link.click()
+  await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open project Inbox', exact: true }).click()
+  await expect(page.getByText('Local Inbox loaded', { exact: true })).toBeVisible()
+  await expect(page.getByText('https://github.com/fixture/public', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Local Inbox loaded', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.cookie.includes('gao_owner'))).toBe(false)
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link', { name: 'Switch project', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+  await page
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption({ label: `Browser organization ${testInfo.project.name}` })
+  await page
+    .getByRole('combobox', { name: 'Project', exact: true })
+    .selectOption({ label: `Browser project ${testInfo.project.name}` })
+  await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('offline-onboarding.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
+  await page.goto('/onboarding')
+  await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+  expect(unexpected).toEqual([])
+})

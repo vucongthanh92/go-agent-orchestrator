@@ -7,6 +7,8 @@ import { TasksPage } from '../pages/TasksPage'
 import { TaskDetailPage } from '../pages/TaskDetailPage'
 import { DemoPage } from '../pages/DemoPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { LoginPage } from '../pages/LoginPage'
+import { OnboardingPage } from '../pages/OnboardingPage'
 import { InboxPage } from '../pages/InboxPage'
 
 export function App() {
@@ -22,6 +24,8 @@ export function App() {
         <Route path="demo" element={<DemoPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="onboarding" element={<OnboardingPage />} />
         <Route
           path="*"
           element={

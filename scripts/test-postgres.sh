@@ -13,6 +13,8 @@ case "$TEST_DATABASE_URL" in
   *) separator='?' ;;
 esac
 
+pg_dsn="${TEST_PG_DATABASE_URL:-$TEST_DATABASE_URL}"
+
 run_id="$(date +%Y%m%d%H%M%S)_$$"
 schema=''
 created=0
@@ -20,7 +22,7 @@ cleanup() {
   [ "$created" -eq 1 ] || return 0
   case "$schema" in
     agent_orchestrator_test_*)
-      docker exec "$TEST_PG_CONTAINER" psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q \
+      docker exec "$TEST_PG_CONTAINER" psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -q \
         -c "SET client_min_messages=warning; DROP SCHEMA IF EXISTS \"$schema\" CASCADE" || return 1
       schema=''
       created=0
@@ -37,13 +39,16 @@ run_case() {
   pattern="$4"
   schema="${prefix}${run_id}"
   created=0
-  docker exec -i "$TEST_PG_CONTAINER" psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -qc "CREATE SCHEMA $schema"
+  docker exec -i "$TEST_PG_CONTAINER" psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -qc "CREATE SCHEMA $schema"
   created=1
   if [ "$pattern" != TestTrackedMigrations ]; then
-    for migration in migrations/*.up.sql migrations/tests/run_leases_seed.sql; do
+    for migration in migrations/*.up.sql; do
       docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" \
-        psql -X "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q < "$migration"
+        psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -q < "$migration"
     done
+    if [ "$pattern" != TestGitHubOwnerOffline ] && [ "$pattern" != TestGitHubOwnerExisting ]; then
+      docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -q < migrations/tests/run_leases_seed.sql
+    fi
   fi
   printf 'Testing %s in schema %s\n' "$pattern" "$schema"
   env "$variable=$TEST_DATABASE_URL${separator}search_path=$schema" \
@@ -52,6 +57,19 @@ run_case() {
 }
 
 case "${TEST_CASE:-all}" in
+ github-ui-api)
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
+ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
+ exit ;;
+ github-ui)
+ (cd web && npm run build)
+ export GOFLAGS="${GOFLAGS:-} -tags=webassets"
+ export GITHUB_UI_BROWSER_TEST=1
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
+ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
+ exit ;;
  ui-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
  run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpapi TestLocalUIInboxAccess
@@ -76,7 +94,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -106,3 +124,6 @@ run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal
 run_case agent_orchestrator_test_inbox_ INBOX_TEST_DATABASE_URL ./internal/httpapi TestDurableIncomingInbox
 
 run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpapi TestLocalUIInboxAccess
+
+run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
+ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting

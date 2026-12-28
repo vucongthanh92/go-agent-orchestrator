@@ -538,3 +538,12 @@ trusted `cmd/ui-pair` code creates a project-scoped HttpOnly session; the browse
 can inspect signed receipts/requests and confirm one queued task. No API token,
 provider secret or publish permission is passed to the UI. Other pages remain
 previews. See [setup, limits and validation](docs/web/inbox.md).
+
+### GitHub sign-in and workspace setup
+
+For single-owner local GitHub login, organization → project → public repository
+onboarding, see [setup and OAuth App registration](docs/github-login.md).
+Use a separate OAuth App from Courier, with callback
+`http://127.0.0.1:8080/v1/ui/auth/github/callback`. The existing
+[project pairing / signed Inbox](docs/web/inbox.md) remains available.
+Other management screens still show labeled preview data.
