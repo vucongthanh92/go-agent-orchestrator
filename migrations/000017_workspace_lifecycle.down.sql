@@ -1,0 +1,10 @@
+BEGIN;
+DROP FUNCTION workspace_guard_organization() CASCADE;
+DROP FUNCTION workspace_guard_project() CASCADE;
+DROP FUNCTION workspace_guard_child_write() CASCADE;
+DROP FUNCTION workspace_require_active_project(uuid);
+DROP FUNCTION workspace_archive_blockers(uuid);
+DROP TABLE workspace_lifecycle_changes;
+ALTER TABLE projects DROP CONSTRAINT archived_project_disabled, DROP CONSTRAINT archive_previous_state, DROP COLUMN archived_at, DROP COLUMN lifecycle_version, DROP COLUMN archive_enabled;
+ALTER TABLE organizations DROP COLUMN archived_at, DROP COLUMN lifecycle_version;
+COMMIT;

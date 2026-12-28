@@ -61,7 +61,7 @@ func TestTrackedMigrations(t *testing.T) {
 			noop++
 		}
 	}
-	if total != 16 || noop != 1 {
+	if total != 17 || noop != 1 {
 		t.Fatalf("concurrent migration applied %d versions with %d no-ops", total, noop)
 	}
 	applied, err := Migrate(ctx, db, schema)
@@ -69,7 +69,7 @@ func TestTrackedMigrations(t *testing.T) {
 		t.Fatalf("replay changed schema %v %v", applied, err)
 	}
 	var versions int64
-	if err := db.Table("schema_migrations").Count(&versions).Error; err != nil || versions != 16 {
+	if err := db.Table("schema_migrations").Count(&versions).Error; err != nil || versions != 17 {
 		t.Fatalf("ledger mismatch %d %v", versions, err)
 	}
 	if err := db.Exec("UPDATE schema_migrations SET sha256='changed' WHERE version='000001_orchestration.up.sql'").Error; err != nil {

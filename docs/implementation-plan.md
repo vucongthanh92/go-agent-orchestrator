@@ -215,3 +215,10 @@ Owner approved organization/project name editing after PR #51. Scope is GORM
 metadata mutations with current authorization, expected name versions, atomic
 audit/idempotency and Web Save/Cancel/conflict/retry behavior. Archive/restore
 remains deferred. See [API, migration and acceptance](workspace-name-editing.md).
+
+### Issue #52 phase B: reversible archive/restore
+
+Owner approved this slice after PR #53. Implement versioned organization/project
+Archive/Restore, conservative run/stop/publication/quota blockers, retained history,
+atomic audit and server-side race guards. No hard deletion, implicit cancellation,
+source reactivation or provider call. See [operation and acceptance](workspace-archive-restore.md).

@@ -7,6 +7,8 @@ import {
   type OwnerSession,
   type Workspace,
 } from '../features/onboarding/api'
+import { LifecycleControl } from '../features/onboarding/LifecycleControl'
+import { ProjectHistory } from '../features/onboarding/ProjectHistory'
 import { EditName } from '../features/onboarding/EditName'
 import { CreateResource } from '../features/onboarding/CreateResource'
 import { RepositoryLink } from '../features/onboarding/RepositoryLink'
@@ -20,10 +22,13 @@ export function WorkspaceManagementPage() {
   const [org, setOrg] = useState('')
   const [project, setProject] = useState('')
   const [busy, setBusy] = useState(true)
-  const [editing, setEditing] = useState<'organization' | 'project' | null>(null)
-  const organization = workspace.organizations.find((row) => row.id === org)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const organizations = workspace.organizations.filter((row) => showArchived || !row.archived_at)
+  const projects = workspace.projects.filter((row) => showArchived || !row.archived_at)
+  const organization = organizations.find((row) => row.id === org)
   const [error, setError] = useState('')
-  const selected = workspace.projects.find((row) => row.id === project && row.org_id === org)
+  const selected = projects.find((row) => row.id === project && row.org_id === org)
   const refresh = useCallback(async () => {
     const status = await workspaceRequest<LoginStatus>('auth/github')
     setSession(status.session)
@@ -107,6 +112,19 @@ export function WorkspaceManagementPage() {
               </button>
             </div>
           </section>
+          <label className={styles.confirm}>
+            <input
+              type="checkbox"
+              checked={showArchived}
+              disabled={editing !== null}
+              onChange={(event) => {
+                setShowArchived(event.target.checked)
+                setOrg('')
+                setProject('')
+              }}
+            />
+            Show archived workspaces
+          </label>
           <div className={styles.setup}>
             <section className={styles.card}>
               <h2>Choose your organization</h2>
@@ -122,7 +140,7 @@ export function WorkspaceManagementPage() {
                   }}
                 >
                   <option value="">Select an organization</option>
-                  {workspace.organizations.map((row) => (
+                  {organizations.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}
                     </option>
@@ -135,10 +153,29 @@ export function WorkspaceManagementPage() {
                   kind="organization"
                   resource={organization}
                   csrf={session.csrf_token}
-                  disabled={busy || (editing !== null && editing !== 'organization')}
-                  onEditing={(active) => setEditing(active ? 'organization' : null)}
+                  disabled={
+                    busy ||
+                    !!organization.archived_at ||
+                    (editing !== null && editing !== 'name-organization')
+                  }
+                  onEditing={(active) => setEditing(active ? 'name-organization' : null)}
                   onRefresh={refresh}
                 />
+              )}
+              {organization && (
+                <>
+                  <p>
+                    {organization.archived_at ? 'Organization archived' : 'Organization active'}
+                  </p>
+                  <LifecycleControl
+                    kind="organization"
+                    resource={organization}
+                    csrf={session.csrf_token}
+                    disabled={busy || (editing !== null && editing !== 'lifecycle-organization')}
+                    onWorking={(active) => setEditing(active ? 'lifecycle-organization' : null)}
+                    onChanged={refresh}
+                  />
+                </>
               )}
               {workspace.organizations.length === 0 && (
                 <p>No organizations yet. Create your first workspace organization.</p>
@@ -156,7 +193,7 @@ export function WorkspaceManagementPage() {
               }}
             />
           </div>
-          {org && (
+          {org && organization && (
             <div className={styles.setup}>
               <section className={styles.card}>
                 <h2>Choose your project</h2>
@@ -169,7 +206,7 @@ export function WorkspaceManagementPage() {
                     onChange={(event) => setProject(event.target.value)}
                   >
                     <option value="">Select a project</option>
-                    {workspace.projects
+                    {projects
                       .filter((row) => row.org_id === org)
                       .map((row) => (
                         <option key={row.id} value={row.id}>
@@ -184,10 +221,27 @@ export function WorkspaceManagementPage() {
                     kind="project"
                     resource={selected}
                     csrf={session.csrf_token}
-                    disabled={busy || (editing !== null && editing !== 'project')}
-                    onEditing={(active) => setEditing(active ? 'project' : null)}
+                    disabled={
+                      busy ||
+                      !!selected.archived_at ||
+                      (editing !== null && editing !== 'name-project')
+                    }
+                    onEditing={(active) => setEditing(active ? 'name-project' : null)}
                     onRefresh={refresh}
                   />
+                )}
+                {selected && (
+                  <>
+                    <p>{selected.archived_at ? 'Project archived' : 'Project active'}</p>
+                    <LifecycleControl
+                      kind="project"
+                      resource={selected}
+                      csrf={session.csrf_token}
+                      disabled={busy || (editing !== null && editing !== 'lifecycle-project')}
+                      onWorking={(active) => setEditing(active ? 'lifecycle-project' : null)}
+                      onChanged={refresh}
+                    />
+                  </>
                 )}
                 <p>
                   Unlinked projects stay disabled. New projects start with a zero dispatch budget
@@ -196,7 +250,7 @@ export function WorkspaceManagementPage() {
               </section>
               <CreateResource
                 key={org}
-                disabled={busy || editing !== null}
+                disabled={busy || editing !== null || !!organization.archived_at}
                 title="Create project"
                 path="onboarding/projects"
                 parent={{ org_id: org }}
@@ -210,7 +264,13 @@ export function WorkspaceManagementPage() {
           )}
           {selected && (
             <div className={styles.setup}>
-              {selected.repository_id ? (
+              {selected.archived_at ? (
+                <section className={styles.card}>
+                  <h2>Archived project</h2>
+                  <p>{selected.repository || selected.name}</p>
+                  <p>Restore this project before selecting its Inbox or accepting new work.</p>
+                </section>
+              ) : selected.repository_id ? (
                 <section className={styles.card}>
                   <h2>Repository connected</h2>
                   <p>{selected.repository}</p>
@@ -244,6 +304,7 @@ export function WorkspaceManagementPage() {
               )}
             </div>
           )}
+          {selected && <ProjectHistory key={selected.id} project={selected.id} />}
           {session.active_project_id && (
             <p>
               <Link to="/inbox">Return to active project Inbox</Link>

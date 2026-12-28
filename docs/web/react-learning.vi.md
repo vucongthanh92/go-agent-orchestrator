@@ -245,3 +245,15 @@ Bài tập tùy chọn: đọc `EditName.test.tsx`, mô phỏng 503 lần đầu
 hai request có cùng body/key; mô phỏng refresh lỗi sau Save thành công để thấy
 không có PATCH thứ hai. Xác minh bằng `npm run check` và luồng hai tab trong
 `e2e/onboarding-live.spec.ts`. Không thêm nội dung học vào giao diện sản phẩm.
+
+## Slice #52B: lifecycle có bước kiểm tra trước khi xác nhận
+
+`LifecycleControl.tsx` tải trạng thái/blocker từ server trước khi cho xác nhận.
+Draft xác nhận, trạng thái busy và request key là ba phần khác nhau; lỗi 409
+yêu cầu kiểm tra lại, còn phản hồi không rõ giữ nguyên intent để retry.
+`ProjectHistory.tsx` chỉ GET dữ liệu giữ lại, không cấp quyền chạy/hủy model.
+
+Bài tập tùy chọn: đọc `LifecycleControl.test.tsx`, thay fixture thành runtime
+chưa dừng và kiểm tra POST không được gửi; mô phỏng refresh lỗi sau xác nhận
+để chứng minh không có mutation lần hai. Xác minh bằng `npm run check` và
+Playwright lifecycle flow. Không đưa phần học React vào UI sản phẩm.

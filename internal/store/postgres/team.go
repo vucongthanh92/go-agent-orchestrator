@@ -38,6 +38,15 @@ func (s Team) Authenticate(ctx context.Context, token string) (string, error) {
 
 func (s Team) Authorize(ctx context.Context, project, user string, write bool) (Member, error) {
 	var member Member
+	if write {
+		var active int64
+		if err := s.DB.WithContext(ctx).Table("projects").Where("id=? AND archived_at IS NULL", project).Count(&active).Error; err != nil {
+			return member, err
+		}
+		if active != 1 {
+			return member, ErrForbidden
+		}
+	}
 	err := s.DB.WithContext(ctx).Table("project_members").
 		Where("project_id=? AND user_id=?", project, user).
 		Where("NOT EXISTS(SELECT 1 FROM membership_revocations r WHERE r.project_id=project_members.project_id AND r.user_id=project_members.user_id)").Take(&member).Error
