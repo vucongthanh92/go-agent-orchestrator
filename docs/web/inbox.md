@@ -136,3 +136,10 @@ Observed checks for this slice:
   #35/#42/#45 remain unresolved; no provider test/timeout was weakened.
 - Desktop/mobile screenshots inspected; no horizontal overflow. Integration
   services/schema/container cleanup is recorded in the issue/PR evidence.
+
+## GitHub owner session
+
+Issue #48 adds [GitHub sign-in and workspace setup](../github-login.md).
+After setup, the owner selects a linked project to use the same Inbox without
+a pairing code; Switch project returns to onboarding. Pairing remains supported.
+No new approval/publication grants are added by either session type.

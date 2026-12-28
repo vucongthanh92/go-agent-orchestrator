@@ -48,3 +48,10 @@ For each task, first create a corresponding GitHub issue to track its scope and 
 ## Definition of done
 
 Deliver a small, reviewable diff; validate the entry point; record check evidence and outstanding risks; update affected docs. Required human approval belongs to the designated task owner. Only a verified candidate may become READY_FOR_PR, and publication/merge remain separate actions. Do not go on to later milestones without explicit direction.
+
+GitHub owner sign-in/onboarding (issue #48) uses a dedicated OAuth App and
+`GAO_GITHUB_*` variables. Never consume ambient Courier `OAUTH_GITHUB_*`
+credentials. Limit this slice to `read:user` and verified public repositories.
+Preserve CLI pairing and existing project policy/budget/run records. See
+[local login runbook](docs/github-login.md); real OAuth consent is a separate
+owner-configured acceptance step from controlled offline provider tests.

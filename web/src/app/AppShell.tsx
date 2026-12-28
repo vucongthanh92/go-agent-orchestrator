@@ -9,6 +9,7 @@ const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
   { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
   { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
+  { to: '/onboarding', label: 'Workspace setup', icon: 'settings' },
   { to: '/inbox', label: 'Issue Inbox', icon: 'pipeline' },
   { to: '/usage', label: 'Tokens & budgets', icon: 'settings' },
   { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
@@ -18,7 +19,7 @@ const navigation = [
 
 export function AppShell() {
   const { pathname } = useLocation()
-  const isInbox = pathname === '/inbox'
+  const isInbox = ['/inbox', '/login', '/onboarding'].includes(pathname)
   const { query } = useWorkspace()
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
@@ -55,7 +56,7 @@ export function AppShell() {
         <strong>{isInbox ? 'Local intake' : 'Synthetic preview'}</strong>
         <span>
           {isInbox
-            ? 'Inbox uses real project data only after local pairing. Other screens remain previews.'
+            ? 'Sign-in, setup and Inbox use the local API. Other screens remain previews.'
             : 'Sample data only. No model calls, real approvals or publication.'}
         </span>
       </div>

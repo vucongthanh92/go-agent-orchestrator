@@ -209,3 +209,16 @@ bằng React hay lưu vào localStorage. Các trang preview khác vẫn độc l
 **Bài tập:** thêm lời giải thích cho trạng thái `needs_sync`, giữ nút tạo task bị
 chặn. **Kiểm tra:** `npm run check`, đọc `Inbox.test.tsx`; dùng `TEST_CASE=ui` trong
 runbook để kiểm tra browser với PostgreSQL. Không đưa ví dụ học React vào UI.
+
+## Slice #48: form có trạng thái và dữ liệu lưu ở server
+
+Khái niệm: session cookie thuộc server, còn CSRF và trạng thái form chỉ nằm
+trong bộ nhớ React. Xem `web/src/pages/LoginPage.tsx`,
+`web/src/pages/OnboardingPage.tsx` và `web/src/features/onboarding/`.
+`CreateResource` giữ nguyên input/request key khi chưa xác nhận được kết quả;
+`RepositoryLink` chỉ gửi liên kết sau khi user xác nhận. Không lưu token vào
+localStorage và không đưa nội dung học React vào UI sản phẩm.
+
+Bài tập tùy chọn: đọc test retry cùng request key, thay fixture tên organization
+và kiểm tra dữ liệu vẫn được escape. Xác minh bằng `npm run check` trong `web/`
+và luồng offline `TEST_CASE=github-ui` ở runbook GitHub login.

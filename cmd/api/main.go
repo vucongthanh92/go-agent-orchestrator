@@ -12,7 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/auth"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
+	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
 	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
@@ -50,11 +52,30 @@ func run(ctx context.Context) error {
 	default:
 		return errors.New("API_AUTH_MODE must be team or development")
 	}
+	if os.Getenv("LOCAL_GITHUB_LOGIN") == "true" && os.Getenv("LOCAL_UI_ORIGIN") == "" {
+		return errors.New("LOCAL_UI_ORIGIN is required for GitHub browser login")
+	}
 	if origin := os.Getenv("LOCAL_UI_ORIGIN"); origin != "" {
 		if os.Getenv("API_AUTH_MODE") != "team" {
 			return errors.New("local browser Inbox requires team identity adapter")
 		}
-		local, localErr := httpapi.NewLocalUI(db, httpapi.LocalUIConfig{Origin: origin, IngressBaseURL: os.Getenv("LOCAL_WEBHOOK_URL")})
+		config := httpapi.LocalUIConfig{Origin: origin, IngressBaseURL: os.Getenv("LOCAL_WEBHOOK_URL")}
+		var local http.Handler
+		var localErr error
+		if os.Getenv("LOCAL_GITHUB_LOGIN") == "true" {
+			clientID, secret := os.Getenv("GAO_GITHUB_CLIENT_ID"), os.Getenv("GAO_GITHUB_CLIENT_SECRET")
+			if clientID == "" || secret == "" {
+				return errors.New("dedicated GAO_GITHUB_CLIENT_ID and GAO_GITHUB_CLIENT_SECRET required")
+			}
+			vault, vaultErr := auth.LoadVault(os.Getenv("GAO_CREDENTIAL_KEY_FILE"))
+			if vaultErr != nil {
+				return vaultErr
+			}
+			callback := "http://127.0.0.1:8080/v1/ui/auth/github/callback"
+			local, localErr = httpapi.NewGitHubUI(db, httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}})
+		} else {
+			local, localErr = httpapi.NewLocalUI(db, config)
+		}
 		if localErr != nil {
 			return localErr
 		}
