@@ -145,6 +145,12 @@ func waitGroupStopped(group int) error {
 		if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {
 			return nil
 		}
+		// A child may finish forking while the initial group signal is being
+		// delivered. Keep terminating the owned group within the same deadline;
+		// observation alone can leave that child running after its parent dies.
+		if err := signalGroup(group, syscall.SIGKILL); err != nil {
+			return err
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	// Some init implementations defer reaping orphaned grandchildren. A zombie
