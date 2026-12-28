@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { AppProviders } from './AppProviders'
 
-function renderApp(path = '/') {
+function renderApp(path = '/preview') {
   return render(
     <AppProviders>
       <MemoryRouter initialEntries={[path]}>
@@ -55,4 +55,45 @@ describe('read-only workspace', () => {
     renderApp('/learn')
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   })
+})
+
+it.each(['/', '/onboarding'])(
+  'opens Workspace Management and keeps legacy setup entry %s compatible',
+  async (path) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const body = String(input).endsWith('/auth/github')
+        ? {
+            configured: true,
+            setup_required: false,
+            session: {
+              display_name: 'Workspace owner',
+              csrf_token: 'synthetic-csrf',
+              active_project_id: null,
+            },
+          }
+        : { organizations: [{ id: 'org-1', name: 'My organization' }], projects: [] }
+      return new Response(JSON.stringify(body))
+    })
+    renderApp(path)
+    expect(await screen.findByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+    expect(await screen.findByText('Workspace owner', { exact: true })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Workspace setup' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create organization' })).toBeVisible()
+    expect(screen.queryByText('Sample runs')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Project scope')).not.toBeInTheDocument()
+  },
+)
+
+it('offers GitHub sign-in from Workspace without substituting preview data', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify({ configured: true, setup_required: false, session: null })),
+  )
+  renderApp('/')
+  expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Create organization' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Sample runs')).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('link', { name: 'Explore the synthetic workspace preview' }),
+  ).toHaveAttribute('href', '/preview')
 })

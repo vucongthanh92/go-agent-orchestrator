@@ -16,8 +16,8 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and select **Start interactive demo**, or visit
-http://localhost:5173/demo directly. Vite listens on loopback only; Ctrl+C stops it.
+Open http://127.0.0.1:5173/preview and select **Start interactive demo**, or visit
+http://127.0.0.1:5173/demo directly. Vite listens on loopback only; Ctrl+C stops it.
 If port 5173 is already occupied, stop the server you own or choose another port
 with `npm run dev -- --port 5174`. There is no database setup or login step.
 

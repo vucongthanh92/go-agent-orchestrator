@@ -71,7 +71,7 @@ export function LoginPage() {
         {status?.session && (
           <>
             <h2>Welcome, {status.session.display_name}</h2>
-            <Link to="/onboarding">Manage organizations and projects</Link>
+            <Link to="/">Manage organizations and projects</Link>
           </>
         )}
         <>

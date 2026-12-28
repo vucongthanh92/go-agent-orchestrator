@@ -8,7 +8,7 @@ test('completes a mock workflow, resets and cancels without API calls', async ({
   const errors: string[] = []
   page.on('request', (request) => requests.push(request.url()))
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/')
+  await page.goto('/preview')
   await page.getByRole('link', { name: 'Start interactive demo' }).click()
   await page.getByLabel('Task title').fill('Fix duplicate event credits')
   await page.getByRole('button', { name: 'Create demo task' }).click()

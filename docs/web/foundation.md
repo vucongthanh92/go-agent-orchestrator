@@ -100,7 +100,7 @@ are GET/HEAD only; directory listing/path traversal are denied. CSP permits only
 local resources. Production assets are self-contained; no CDN/fonts fetch is
 needed after build.
 
-`cmd/web-preview` serves read-only preview on 127.0.0.1:8081 with no database/API.
+`cmd/web-preview` serves read-only preview at http://127.0.0.1:8081/preview with no database/API.
 `cmd/api` optionally serves the same bundle on its existing loopback port when
 built with the tag, while retaining database/auth requirements. The preview UI
 still says API not connected until a later slice actually implements its client.

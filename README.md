@@ -401,11 +401,11 @@ separate `/inbox` route can use real local data after explicit pairing.
 cd web
 npm ci
 npm run dev
-# Read-only preview at http://127.0.0.1:5173
+# Read-only preview at http://127.0.0.1:5173/preview
 ```
 
 `npm run build` produces ignored static assets. `npm run serve:go` serves the
-embedded preview on 127.0.0.1:8081 without a database. For the existing API, build
+embedded preview at http://127.0.0.1:8081/preview without a database. For the existing API, build
 assets first, then use `go run -tags webassets ./cmd/api` with the usual database
 and auth configuration. Ordinary Go/API builds remain usable without Node or
 frontend output. This is not the combined application/PostgreSQL appliance.
@@ -474,7 +474,7 @@ explicit authorization for publication/deployment.
 
 The `/demo` route now supports a synthetic task-to-draft walkthrough, including
 separate mock plan/test/publication confirmations, cancellation and reset.
-Run `cd web && npm ci && npm run dev`, open http://localhost:5173, and select
+Run `cd web && npm ci && npm run dev`, open http://127.0.0.1:5173/preview, and select
 **Start interactive demo**. No database or model credentials are needed.
 See [local UI walkthrough](docs/web/local-demo.md).
 
@@ -547,3 +547,9 @@ Use a separate OAuth App from Courier, with callback
 `http://127.0.0.1:8080/v1/ui/auth/github/callback`. The existing
 [project pairing / signed Inbox](docs/web/inbox.md) remains available.
 Other management screens still show labeled preview data.
+
+Workspace now opens **Workspace Management** at `/`: create/select local
+organizations and projects, connect a public repository and open its Inbox.
+There is no separate Workspace setup sidebar item. Existing `/onboarding`
+bookmarks redirect to Workspace; synthetic demo content lives at `/preview`.
+Edit/delete management actions are planned for a later scoped change.

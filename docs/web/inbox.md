@@ -143,3 +143,6 @@ Issue #48 adds [GitHub sign-in and workspace setup](../github-login.md).
 After setup, the owner selects a linked project to use the same Inbox without
 a pairing code; Switch project returns to onboarding. Pairing remains supported.
 No new approval/publication grants are added by either session type.
+
+The **Switch project** link opens **Workspace → Workspace Management** at `/`.
+Legacy `/onboarding` links redirect there; setup is no longer a separate sidebar item.
