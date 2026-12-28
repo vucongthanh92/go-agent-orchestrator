@@ -558,3 +558,7 @@ Workspace Management supports **Edit organization** and **Edit project** for
 local display names, with version conflicts, safe retries and atomic audit.
 See [name editing and migration 16](docs/workspace-name-editing.md).
 Repository bindings and task/run history stay unchanged; Archive/Restore is later work.
+
+Workspace Management also supports reversible **Archive/Restore**, blocked by
+unfinished or unconfirmed-stop runs and unresolved publication/quota work.
+Task/run history remains available; see [lifecycle, migration 17 and source/session behavior](docs/workspace-archive-restore.md).

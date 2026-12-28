@@ -57,15 +57,21 @@ run_case() {
 }
 
 case "${TEST_CASE:-all}" in
+ lifecycle-api)
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
+ exit ;;
  names-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
  run_case agent_orchestrator_test_workspace_names_ WORKSPACE_NAMES_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceNameEditing
+ run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
  exit ;;
  github-ui-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
  run_case agent_orchestrator_test_workspace_names_ WORKSPACE_NAMES_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceNameEditing
+ run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
  exit ;;
  github-ui)
  (cd web && npm run build)
@@ -75,6 +81,7 @@ case "${TEST_CASE:-all}" in
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
  run_case agent_orchestrator_test_workspace_names_ WORKSPACE_NAMES_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceNameEditing
+ run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
  exit ;;
  ui-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -100,7 +107,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -134,3 +141,4 @@ run_case agent_orchestrator_test_ui_ UI_INBOX_TEST_DATABASE_URL ./internal/httpa
 run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerOffline
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
  run_case agent_orchestrator_test_workspace_names_ WORKSPACE_NAMES_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceNameEditing
+ run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore

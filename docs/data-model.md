@@ -188,3 +188,13 @@ actor, resource, before/after names, resulting version, request digest/key and
 timestamp, and supplies the original idempotent replay receipt. Its composite
 project/organization reference preserves tenant binding. Audit failure rolls back
 the name/version change. See [API and concurrency contract](workspace-name-editing.md).
+
+## Workspace lifecycle (issue #52 phase B)
+
+Organizations/projects retain identity and use `archived_at` plus an independent
+`lifecycle_version`; project archive also saves its prior enabled value.
+`workspace_lifecycle_changes` is the atomic audit/idempotent receipt. Archive
+never deletes task/run/evidence rows and requires absence of active/unknown-stop
+work and unresolved publication/quota. Parent archive requires archived children;
+restore preserves disabled drafts and leaves sources/project sessions paused.
+See [lifecycle API and lock protocol](workspace-archive-restore.md).

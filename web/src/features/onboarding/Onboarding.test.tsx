@@ -95,6 +95,8 @@ it('requires repository confirmation and freezes the selected ID after an uncert
           org_id: 'org-1',
           name: 'Project',
           name_version: 0,
+          archived_at: null,
+          lifecycle_version: 0,
           repository: '',
           repository_id: null,
           enabled: false,

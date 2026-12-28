@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
 	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
@@ -13,18 +14,22 @@ import (
 )
 
 type OwnerOrganization struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	NameVersion int64  `json:"name_version"`
+	ID               string     `json:"id"`
+	Name             string     `json:"name"`
+	NameVersion      int64      `json:"name_version"`
+	ArchivedAt       *time.Time `json:"archived_at"`
+	LifecycleVersion int64      `json:"lifecycle_version"`
 }
 type OwnerProject struct {
-	ID           string `json:"id"`
-	OrgID        string `json:"org_id"`
-	Name         string `json:"name"`
-	NameVersion  int64  `json:"name_version"`
-	Repository   string `json:"repository"`
-	Enabled      bool   `json:"enabled"`
-	RepositoryID *int64 `json:"repository_id"`
+	ID               string     `json:"id"`
+	OrgID            string     `json:"org_id"`
+	Name             string     `json:"name"`
+	NameVersion      int64      `json:"name_version"`
+	ArchivedAt       *time.Time `json:"archived_at"`
+	LifecycleVersion int64      `json:"lifecycle_version"`
+	Repository       string     `json:"repository"`
+	Enabled          bool       `json:"enabled"`
+	RepositoryID     *int64     `json:"repository_id"`
 }
 type Onboarding struct {
 	Organizations []OwnerOrganization `json:"organizations"`
@@ -33,14 +38,21 @@ type Onboarding struct {
 
 func (s GitHubOwner) Workspace(ctx context.Context, user string) (Onboarding, error) {
 	result := Onboarding{Organizations: []OwnerOrganization{}, Projects: []OwnerProject{}}
-	err := s.DB.WithContext(ctx).Table("organizations o").Select("o.id,o.name,o.name_version").Joins("JOIN organization_members m ON m.org_id=o.id AND m.user_id=? AND m.role='admin'", user).Order("o.created_at,o.id").Scan(&result.Organizations).Error
+	err := s.DB.WithContext(ctx).Table("organizations o").Select("o.id,o.name,o.name_version,o.archived_at,o.lifecycle_version").Joins("JOIN organization_members m ON m.org_id=o.id AND m.user_id=? AND m.role='admin'", user).Order("o.created_at,o.id").Scan(&result.Organizations).Error
 	if err != nil {
 		return result, err
 	}
-	err = s.DB.WithContext(ctx).Table("projects p").Select("p.id,p.org_id,p.name,p.name_version,p.canonical_url AS repository,p.enabled,b.repository_id").Joins("JOIN organization_members m ON m.org_id=p.org_id AND m.user_id=? AND m.role='admin'", user).Joins("LEFT JOIN github_project_bindings b ON b.project_id=p.id AND b.org_id=p.org_id").Where("EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=? AND pm.role='project_lead') AND NOT EXISTS(SELECT 1 FROM membership_revocations mr WHERE mr.project_id=p.id AND mr.user_id=?)", user, user).Order("p.org_id,p.id").Scan(&result.Projects).Error
+	err = s.DB.WithContext(ctx).Table("projects p").Select("p.id,p.org_id,p.name,p.name_version,p.archived_at,p.lifecycle_version,p.canonical_url AS repository,p.enabled,b.repository_id").Joins("JOIN organization_members m ON m.org_id=p.org_id AND m.user_id=? AND m.role='admin'", user).Joins("LEFT JOIN github_project_bindings b ON b.project_id=p.id AND b.org_id=p.org_id").Where("EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=? AND pm.role='project_lead') AND NOT EXISTS(SELECT 1 FROM membership_revocations mr WHERE mr.project_id=p.id AND mr.user_id=?)", user, user).Order("p.org_id,p.id").Scan(&result.Projects).Error
 	return result, err
 }
 func orgAdmin(tx *gorm.DB, org, user string) error {
+	var active int64
+	if err := tx.Table("organizations").Where("id=? AND archived_at IS NULL", org).Count(&active).Error; err != nil {
+		return err
+	}
+	if active != 1 {
+		return ErrForbidden
+	}
 	var n int64
 	if err := tx.Table("organization_members").Where("org_id=? AND user_id=? AND role='admin'", org, user).Count(&n).Error; err != nil {
 		return err

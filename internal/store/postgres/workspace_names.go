@@ -93,6 +93,7 @@ func (s GitHubOwner) RenameWorkspace(ctx context.Context, user, key, kind, id, n
 		var resource struct {
 			ID, OrgID, Name string
 			NameVersion     int64
+			ArchivedAt      *time.Time
 		}
 		err = tx.Table(table).Where("id=?", id).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&resource).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -100,6 +101,9 @@ func (s GitHubOwner) RenameWorkspace(ctx context.Context, user, key, kind, id, n
 		}
 		if err != nil {
 			return err
+		}
+		if resource.ArchivedAt != nil {
+			return ErrForbidden
 		}
 		org := resource.OrgID
 		if kind == "organization" {

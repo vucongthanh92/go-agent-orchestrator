@@ -211,6 +211,63 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 	}
 
 	for _, resource := range []struct{ Path, Kind string }{{"organizations", "organization"}, {"projects", "project"}} {
+		mux.HandleFunc("GET /v1/ui/workspace/"+resource.Path+"/{resource_id}/lifecycle", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+			if !uuidPattern.MatchString(r.PathValue("resource_id")) {
+				writeJSON(w, 400, map[string]string{"error": "resource required"})
+				return
+			}
+			view, err := store.Lifecycle(r.Context(), s.UserID, resource.Kind, r.PathValue("resource_id"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			writeJSON(w, 200, view)
+		}))
+		for _, action := range []string{"archive", "restore"} {
+			mux.HandleFunc("POST /v1/ui/workspace/"+resource.Path+"/{resource_id}/"+action, protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+				var input struct {
+					Expected     *int64 `json:"expected_version"`
+					Confirmation string `json:"confirm_name"`
+				}
+				if !decodeUI(w, r, &input) {
+					return
+				}
+				if input.Expected == nil || !uuidPattern.MatchString(r.PathValue("resource_id")) {
+					writeJSON(w, 400, map[string]string{"error": "resource and expected_version required"})
+					return
+				}
+				key := requestKey(w, r)
+				if key == "" {
+					return
+				}
+				receipt, err := store.ChangeLifecycle(r.Context(), s.UserID, key, resource.Kind, r.PathValue("resource_id"), action, input.Confirmation, *input.Expected)
+				switch {
+				case err == nil:
+					writeJSON(w, 200, receipt)
+				case errors.Is(err, postgres.ErrLifecycleInput):
+					writeJSON(w, 400, map[string]string{"error": "valid confirmation and version required"})
+				case errors.Is(err, postgres.ErrLifecycleConflict):
+					writeJSON(w, 409, map[string]string{"error": "workspace changed or archive/restore blocked; refresh and inspect blockers"})
+				default:
+					fail(w, err)
+				}
+			}))
+		}
+	}
+	mux.HandleFunc("GET /v1/ui/workspace/projects/{resource_id}/history", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+		id, before := r.PathValue("resource_id"), r.URL.Query().Get("before")
+		if !uuidPattern.MatchString(id) || (before != "" && !uuidPattern.MatchString(before)) {
+			writeJSON(w, 400, map[string]string{"error": "project and cursor required"})
+			return
+		}
+		history, err := store.History(r.Context(), s.UserID, id, before)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, history)
+	}))
+	for _, resource := range []struct{ Path, Kind string }{{"organizations", "organization"}, {"projects", "project"}} {
 		mux.HandleFunc("PATCH /v1/ui/workspace/"+resource.Path+"/{resource_id}", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 			var input struct {
 				Name     string `json:"name"`

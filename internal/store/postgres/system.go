@@ -17,6 +17,10 @@ func (s Team) SetSystemPolicy(ctx context.Context, org, actor string, expected i
 		return result, err
 	}
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var organization struct{ ID string }
+		if err := tx.Table("organizations").Where("id=? AND archived_at IS NULL", org).Clauses(clause.Locking{Strength: "SHARE"}).Take(&organization).Error; err != nil {
+			return ErrForbidden
+		}
 		var orgRow struct{ ID string }
 		if err := tx.Table("organizations").Select("id").Where("id=?", org).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&orgRow).Error; err != nil {
 			return err
