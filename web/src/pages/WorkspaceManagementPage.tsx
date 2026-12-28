@@ -12,7 +12,7 @@ import { RepositoryLink } from '../features/onboarding/RepositoryLink'
 import styles from './InboxPage.module.css'
 import formStyles from '../features/onboarding/onboarding.module.css'
 
-export function OnboardingPage() {
+export function WorkspaceManagementPage() {
   const navigate = useNavigate()
   const [session, setSession] = useState<OwnerSession | null>(null)
   const [workspace, setWorkspace] = useState<Workspace>({ organizations: [], projects: [] })
@@ -61,11 +61,12 @@ export function OnboardingPage() {
   }
   return (
     <section className={styles.page}>
-      <p className={styles.eyebrow}>LOCAL OWNER · PERSISTED WORKSPACE</p>
-      <h1>Set up your workspace</h1>
+      <p className={styles.eyebrow}>YOUR WORKSPACE · MANAGEMENT</p>
+      <h1>Workspace Management</h1>
       <p className={styles.intro}>
-        Organization → project → public repository → Issue Inbox. These are local workspace records,
-        not new organizations or repositories on GitHub.
+        Create workspace organizations, manage their projects and connect public GitHub
+        repositories. These records belong to your local workspace; they do not create organizations
+        or repositories on GitHub.
       </p>
       {error && (
         <p role="alert" className={styles.error}>
@@ -223,6 +224,9 @@ export function OnboardingPage() {
           )}
         </>
       )}
+      <p>
+        <Link to="/preview">Explore the synthetic workspace preview</Link>
+      </p>
     </section>
   )
 }

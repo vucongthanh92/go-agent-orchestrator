@@ -8,7 +8,7 @@ test('navigates a responsive, offline preview without sending approval requests'
   const errors: string[] = []
   page.on('request', (request) => requests.push(request.url()))
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/')
+  await page.goto('/preview')
   await expect(page.getByText('Preview · API not connected')).toBeVisible()
   await page.getByRole('link', { name: 'Explore the run preview' }).click()
   await expect(page.getByRole('heading', { name: 'Prevent duplicate event credit' })).toBeVisible()
@@ -35,4 +35,27 @@ test('Go preserves missing API and asset responses', async ({ request }) => {
     expect(await response.text()).not.toContain('<!doctype html>')
   }
   expect((await request.post('/learn')).status()).toBe(405)
+})
+
+test('groups management under Workspace and preserves the legacy setup bookmark', async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto('/onboarding')
+  await expect(page).toHaveURL(new URL('/', baseURL!).href)
+  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Workspace', exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Workspace setup', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
+  await expect(page.getByText('Sample runs', { exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link', { name: 'Explore the synthetic workspace preview' }).click()
+  await expect(page).toHaveURL(new URL('/preview', baseURL!).href)
+  await expect(page.getByText('Synthetic preview', { exact: true })).toBeVisible()
 })

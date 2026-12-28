@@ -61,8 +61,8 @@ export function InboxPage() {
       if (e instanceof InboxError && e.status === 409) {
         clear()
         setAvailable(false)
-        setError('Select a linked project in Workspace setup to open its Inbox.')
-        setNotice('Workspace setup required.')
+        setError('Select a linked project in Workspace Management to open its Inbox.')
+        setNotice('Workspace Management required.')
       } else if (e instanceof InboxError && e.status === 401) {
         clear()
         setAvailable(true)
@@ -95,8 +95,8 @@ export function InboxPage() {
         if (e instanceof InboxError && e.status === 409) {
           clear()
           setAvailable(false)
-          setError('Select a linked project in Workspace setup to open its Inbox.')
-          setNotice('Workspace setup required.')
+          setError('Select a linked project in Workspace Management to open its Inbox.')
+          setNotice('Workspace Management required.')
         } else if (e instanceof InboxError && e.status === 401) {
           clear()
           setAvailable(true)
@@ -256,7 +256,7 @@ export function InboxPage() {
           <section className={styles.card}>
             <p>
               <Link to="/login">Sign in with GitHub</Link> ·{' '}
-              <Link to="/onboarding">Set up or switch project</Link>
+              <Link to="/">Set up or switch project</Link>
             </p>
             <h2>Pair local workspace</h2>
             <p>
@@ -313,7 +313,7 @@ export function InboxPage() {
             <pre>go run ./cmd/ui-pair --project &lt;project-id&gt; --user &lt;lead-user-id&gt;</pre>
             <p className={styles.small}>
               Paste only the returned one-time pairing code. For organization, project and
-              repository setup, use Workspace setup.
+              repository setup, use Workspace Management.
             </p>
           </section>
         </div>
@@ -328,7 +328,7 @@ export function InboxPage() {
               </small>
             </div>
             <div className={styles.actions}>
-              <Link to="/onboarding">Switch project</Link>
+              <Link to="/">Switch project</Link>
               <button onClick={() => void refresh()} disabled={busy}>
                 Refresh Inbox
               </button>

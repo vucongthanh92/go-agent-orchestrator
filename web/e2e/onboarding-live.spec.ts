@@ -29,8 +29,15 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   })
   await page.goto('/login')
   await page.getByRole('button', { name: 'Sign in with GitHub', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
   await expect(page.getByText('fixture-owner', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(new URL('/', baseURL!).href)
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Workspace', exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Workspace setup', exact: true })).toHaveCount(0)
   await page
     .getByLabel('Organization name', { exact: true })
     .fill(`Browser organization ${testInfo.project.name}`)
@@ -58,7 +65,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('link', { name: 'Switch project', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
   await page
     .getByRole('combobox', { name: 'Organization', exact: true })
     .selectOption({ label: `Browser organization ${testInfo.project.name}` })
@@ -70,6 +77,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
   await page.goto('/onboarding')
+  await expect(page).toHaveURL(new URL('/', baseURL!).href)
   await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
   expect(errors).toEqual([])
   expect(unexpected).toEqual([])

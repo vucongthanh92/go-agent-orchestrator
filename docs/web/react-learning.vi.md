@@ -214,7 +214,7 @@ runbook để kiểm tra browser với PostgreSQL. Không đưa ví dụ học R
 
 Khái niệm: session cookie thuộc server, còn CSRF và trạng thái form chỉ nằm
 trong bộ nhớ React. Xem `web/src/pages/LoginPage.tsx`,
-`web/src/pages/OnboardingPage.tsx` và `web/src/features/onboarding/`.
+`web/src/pages/WorkspaceManagementPage.tsx` và `web/src/features/onboarding/`.
 `CreateResource` giữ nguyên input/request key khi chưa xác nhận được kết quả;
 `RepositoryLink` chỉ gửi liên kết sau khi user xác nhận. Không lưu token vào
 localStorage và không đưa nội dung học React vào UI sản phẩm.
@@ -222,3 +222,14 @@ localStorage và không đưa nội dung học React vào UI sản phẩm.
 Bài tập tùy chọn: đọc test retry cùng request key, thay fixture tên organization
 và kiểm tra dữ liệu vẫn được escape. Xác minh bằng `npm run check` trong `web/`
 và luồng offline `TEST_CASE=github-ui` ở runbook GitHub login.
+
+## Slice #50: route thật và route tương thích
+
+`App.tsx` đặt Workspace Management ở `/`; `/onboarding` dùng `Navigate` với
+`replace` để bookmark và callback cũ tiếp tục hoạt động. Component thực tế là
+`WorkspaceManagementPage.tsx`; dữ liệu vẫn đến từ API đã có. `AppShell.tsx`
+chỉ giữ một mục Workspace, còn preview có URL `/preview` riêng.
+
+Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/`, menu
+Workspace active và reload vẫn đúng màn hình. Xác minh bằng test route trong
+`App.test.tsx` và Playwright `workspace.spec.ts`; không cần thêm nội dung học vào UI.

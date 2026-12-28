@@ -9,7 +9,6 @@ const navigation = [
   { to: '/', label: 'Workspace', icon: 'workspace' },
   { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
   { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
-  { to: '/onboarding', label: 'Workspace setup', icon: 'settings' },
   { to: '/inbox', label: 'Issue Inbox', icon: 'pipeline' },
   { to: '/usage', label: 'Tokens & budgets', icon: 'settings' },
   { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
@@ -19,7 +18,8 @@ const navigation = [
 
 export function AppShell() {
   const { pathname } = useLocation()
-  const isInbox = ['/inbox', '/login', '/onboarding'].includes(pathname)
+  const isLocal = ['/', '/inbox', '/login', '/onboarding'].includes(pathname)
+  const localContext = pathname === '/inbox' ? 'Issue intake' : 'Workspace Management'
   const { query } = useWorkspace()
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
@@ -46,21 +46,21 @@ export function AppShell() {
         </NavLink>
         <span className={styles.context}>
           Personal workspace <span aria-hidden="true">/</span>{' '}
-          {isInbox ? 'Issue intake' : 'Multi-project preview'}
+          {isLocal ? localContext : 'Multi-project preview'}
         </span>
         <span className={styles.connection}>
-          {isInbox ? 'Local Inbox · session checked on page' : 'Preview · API not connected'}
+          {isLocal ? 'Local workspace · session checked on page' : 'Preview · API not connected'}
         </span>
       </header>
       <div className={styles.previewBanner}>
-        <strong>{isInbox ? 'Local intake' : 'Synthetic preview'}</strong>
+        <strong>{isLocal ? 'Local workspace' : 'Synthetic preview'}</strong>
         <span>
-          {isInbox
-            ? 'Sign-in, setup and Inbox use the local API. Other screens remain previews.'
+          {isLocal
+            ? 'Workspace Management and Inbox use the local API. Demo screens use labeled sample data.'
             : 'Sample data only. No model calls, real approvals or publication.'}
         </span>
       </div>
-      {!isInbox && <WorkspaceSwitcher />}
+      {!isLocal && <WorkspaceSwitcher />}
       <div className={styles.workspace}>
         <nav className={styles.sidebar} aria-label="Main navigation">
           <p className={styles.navHeading}>Your workspace</p>
