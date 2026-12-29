@@ -17,3 +17,4 @@ web/test-results
 !deployments/
 !deployments/appliance-entrypoint.sh
 !deployments/appliance-healthcheck.sh
+!deployments/appliance-storage.sh

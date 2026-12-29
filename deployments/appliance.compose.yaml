@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - appliance-data:/var/lib/postgresql
+      - appliance-state:/var/lib/gao
     healthcheck:
       test: ["CMD", "/bin/bash", "/opt/gao/healthcheck"]
       interval: 5s
@@ -17,3 +18,4 @@ services:
       retries: 12
 volumes:
   appliance-data:
+  appliance-state:

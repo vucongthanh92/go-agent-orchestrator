@@ -30,6 +30,25 @@ database_state() {
 start
 before=$(database_state)
 [[ -n $before ]]
+as_service() {
+    "${compose[@]}" exec -T -u postgres appliance bash -ec "$1"
+}
+as_service '
+    umask 077
+    printf fixture-config > /var/lib/gao/config/test-fixture
+    printf fixture-journal > /var/lib/gao/journal/test-fixture
+'
+state_snapshot() {
+    as_service '
+        for path in /var/lib/gao/{config,keys,journal}; do
+            [[ $(stat -c "%a" "$path") == 700 && -O $path ]]
+        done
+        [[ $(stat -c "%a" /var/lib/gao/keys/credential.key) == 600 ]]
+        sha256sum /var/lib/gao/{config/test-fixture,keys/credential.key,journal/test-fixture}
+    '
+}
+private_before=$(state_snapshot)
+[[ -n $private_before ]]
 "${compose[@]}" exec -T appliance bash -ec '
     mapfile -t pids < /run/postgresql/gao-services
     tr "\0" " " < "/proc/${pids[1]}/cmdline" | grep -q -- --handoff-only
@@ -40,6 +59,7 @@ before=$(database_state)
 "${compose[@]}" rm -f appliance
 start
 [[ $(database_state) == "$before" ]]
+[[ $(state_snapshot) == "$private_before" ]]
 "${compose[@]}" logs appliance | grep 'applied=0'
 
 # Kill the worker. Supervision must stop the API and database and exit nonzero.
@@ -67,4 +87,25 @@ start
 "${compose[@]}" logs appliance | grep 'Application shutdown timed out'
 start
 [[ $(database_state) == "$before" ]]
-echo 'PASS: graceful stop, child failure, shutdown escalation, restart and handoff-only worker'
+[[ $(state_snapshot) == "$private_before" ]]
+
+# A missing key on an initialized data volume must stop startup, not rotate it.
+as_service 'mv /var/lib/gao/keys/credential.key /var/lib/gao/keys/credential.saved'
+"${compose[@]}" stop
+"${compose[@]}" start
+for ((attempt=0; attempt<15; attempt++)); do
+    if [[ $(docker inspect -f '{{.State.Running}}' "$container") == false ]]; then
+        break
+    fi
+    sleep 1
+done
+[[ $(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$container") == 'exited 1' ]]
+"${compose[@]}" logs appliance | grep -q 'Appliance credential key is missing'
+"${compose[@]}" run --rm --no-deps --user postgres --entrypoint /bin/bash appliance -ec '
+    test ! -e /var/lib/gao/keys/credential.key
+    mv /var/lib/gao/keys/credential.saved /var/lib/gao/keys/credential.key
+'
+start
+[[ $(database_state) == "$before" ]]
+[[ $(state_snapshot) == "$private_before" ]]
+echo 'PASS: supervisor lifecycle, private state persistence, missing-key rejection and handoff-only worker'
