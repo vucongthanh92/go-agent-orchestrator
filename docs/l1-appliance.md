@@ -131,3 +131,37 @@ pinned toolchain/dependencies without modifying go.mod/go.sum:
 nested offline Go fixture commands; version remained 1.27.5. No dependency or
 checksum gate was relaxed. No frontend change; Web/browser suites were not rerun
 for this slice. Full application installation/restart/backup remains unverified.
+
+## ARM64 image and Compose (#63)
+
+From the repository root on Docker Desktop for Apple Silicon:
+
+```sh
+docker compose -f deployments/appliance.compose.yaml up --build --wait
+docker compose -f deployments/appliance.compose.yaml stop
+```
+
+Open http://127.0.0.1:8080. The build uses pinned Node, Go and PostgreSQL
+images and embeds the React build in the API binary. The named volume keeps
+PostgreSQL state when the container is stopped or recreated. Keep the same
+Compose project name when restarting. Docker Compose `down -v` deletes that
+project's volume.
+
+The startup script initializes a fresh cluster with peer authentication on a
+private Unix socket, waits for PostgreSQL, and runs the tracked migrator before
+launching the API and worker. On shutdown it signals the Go processes and waits
+for them before stopping PostgreSQL. An unexpected child exit stops the
+container so the failure is visible in Compose logs.
+
+The image starts the worker in handoff-only mode. The embedded UI and health
+endpoint are available at first boot. Owner OAuth provisioning, provider runtime
+images, webhook ingress and recovery of externally executing jobs remain
+separate work. Use this Compose file with its own volume rather than pointing it
+at the developer PostgreSQL installation.
+
+The disposable `gao63-smoke` Compose project verified an ARM64 image, host port
+8080 bound to loopback, healthy API and embedded asset references. The service
+exited with status zero on Compose stop. Recreating the container with its
+original volume preserved every migration ledger version and timestamp.
+The migrator reported zero newly applied versions. The test container, network
+and volume were removed afterward.
