@@ -109,3 +109,29 @@ start
 [[ $(database_state) == "$before" ]]
 [[ $(state_snapshot) == "$private_before" ]]
 echo 'PASS: supervisor lifecycle, private state persistence, missing-key rejection and handoff-only worker'
+
+origin=http://127.0.0.1:8080
+auth_url="$origin/v1/ui/auth/github"
+[[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$auth_url") == 404 ]]
+as_service '
+    umask 077
+    printf "%s\n" synthetic-client synthetic-secret > /var/lib/gao/config/github-oauth
+'
+"${compose[@]}" stop
+"${compose[@]}" rm -f appliance
+start
+[[ $(curl -fsS --max-time 5 "$auth_url") == *'"configured":true'* ]]
+setup=$("${compose[@]}" exec -T -u postgres appliance env \
+    'DATABASE_URL=postgresql://postgres@/postgres?host=/run/postgresql&sslmode=disable' \
+    /opt/gao/bin/owner-setup)
+code=$(sed -n 's/.*"setup_code":"\([A-Za-z0-9_-]*\)".*/\1/p' <<< "$setup")
+[[ -n $code ]]
+authorize=$(curl -fsS --max-time 5 -H "Origin: $origin" \
+    -H 'Content-Type: application/json' --data "{\"setup_code\":\"$code\"}" "$auth_url/start")
+[[ $authorize == *'https://github.com/login/oauth/authorize?'* &&
+   $authorize == *'client_id=synthetic-client'* &&
+   $authorize == *'redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fv1%2Fui%2Fauth%2Fgithub%2Fcallback'* &&
+   $authorize == *'code_challenge_method=S256'* &&
+   $authorize != *synthetic-secret* ]]
+[[ $(database_state) == "$before" && $(state_snapshot) == "$private_before" ]]
+echo 'PASS: persistent appliance OAuth configuration and offline first-owner authorization start'
