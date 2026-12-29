@@ -4,6 +4,9 @@ services:
     build:
       context: ..
       dockerfile: deployments/appliance.Dockerfile
+    environment:
+      GAO_GITHUB_CLIENT_ID: "${GAO_GITHUB_CLIENT_ID:-}"
+      GAO_GITHUB_CLIENT_SECRET: "${GAO_GITHUB_CLIENT_SECRET:-}"
     init: true
     stop_grace_period: 45s
     ports:

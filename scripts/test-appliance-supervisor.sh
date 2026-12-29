@@ -3,13 +3,17 @@
 set -euo pipefail
 
 project="gao-supervisor-$(date +%s)-$$"
-compose=(docker compose -p "$project" -f deployments/appliance.compose.yaml)
+fixture_env=$(mktemp)
+unset GAO_GITHUB_CLIENT_ID GAO_GITHUB_CLIENT_SECRET
+compose=(docker compose --env-file "$fixture_env" -p "$project" -f deployments/appliance.compose.yaml)
 cleanup() {
     local status=$?
     if ((status)); then
         "${compose[@]}" logs appliance >&2 || true
     fi
-    "${compose[@]}" down --volumes || exit 1
+    "${compose[@]}" down --volumes || status=1
+    rm -f "$fixture_env"
+    exit "$status"
 }
 trap cleanup EXIT
 
@@ -121,17 +125,27 @@ as_service '
 "${compose[@]}" rm -f appliance
 start
 [[ $(curl -fsS --max-time 5 "$auth_url") == *'"configured":true'* ]]
-setup=$("${compose[@]}" exec -T -u postgres appliance env \
-    'DATABASE_URL=postgresql://postgres@/postgres?host=/run/postgresql&sslmode=disable' \
-    /opt/gao/bin/owner-setup)
-code=$(sed -n 's/.*"setup_code":"\([A-Za-z0-9_-]*\)".*/\1/p' <<< "$setup")
-[[ -n $code ]]
-authorize=$(curl -fsS --max-time 5 -H "Origin: $origin" \
-    -H 'Content-Type: application/json' --data "{\"setup_code\":\"$code\"}" "$auth_url/start")
-[[ $authorize == *'https://github.com/login/oauth/authorize?'* &&
-   $authorize == *'client_id=synthetic-client'* &&
-   $authorize == *'redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fv1%2Fui%2Fauth%2Fgithub%2Fcallback'* &&
-   $authorize == *'code_challenge_method=S256'* &&
-   $authorize != *synthetic-secret* ]]
+verify_authorize() {
+    setup=$("${compose[@]}" exec -T -u postgres appliance env \
+        'DATABASE_URL=postgresql://postgres@/postgres?host=/run/postgresql&sslmode=disable' \
+        /opt/gao/bin/owner-setup)
+    code=$(sed -n 's/.*"setup_code":"\([A-Za-z0-9_-]*\)".*/\1/p' <<< "$setup")
+    [[ -n $code ]]
+    authorize=$(curl -fsS --max-time 5 -H "Origin: $origin" \
+        -H 'Content-Type: application/json' --data "{\"setup_code\":\"$code\"}" "$auth_url/start")
+    [[ $authorize == *'https://github.com/login/oauth/authorize?'* &&
+       $authorize == *"client_id=$1"* &&
+       $authorize == *'redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fv1%2Fui%2Fauth%2Fgithub%2Fcallback'* &&
+       $authorize == *'code_challenge_method=S256'* &&
+       $authorize != *"$2"* ]]
+}
+verify_authorize synthetic-client synthetic-secret
 [[ $(database_state) == "$before" && $(state_snapshot) == "$private_before" ]]
 echo 'PASS: persistent appliance OAuth configuration and offline first-owner authorization start'
+
+printf '%s\n' GAO_GITHUB_CLIENT_ID=env-client GAO_GITHUB_CLIENT_SECRET=env-secret > "$fixture_env"
+start
+verify_authorize env-client env-secret
+[[ $(database_state) == "$before" && $(state_snapshot) == "$private_before" ]]
+as_service 'grep -qx synthetic-client /var/lib/gao/config/github-oauth'
+echo 'PASS: .env OAuth overrides the persisted file without modifying it'
