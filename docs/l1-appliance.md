@@ -242,35 +242,32 @@ Set its homepage to `http://127.0.0.1:8080` and the authorization callback to
 `http://127.0.0.1:8080/v1/ui/auth/github/callback`. Keep the browser on
 `127.0.0.1` so the browser sends the OAuth flow cookie on the callback.
 
-Start the appliance once to initialize its private volumes. Then run this
-command from a terminal to enter the credentials without echoing them or
-putting them on the command line:
+From the repository root, create your private configuration once:
 
 ```sh
-docker compose -f deployments/appliance.compose.yaml exec -u postgres appliance bash -ec '
-    umask 077
-    IFS= read -rs -p "GitHub OAuth client ID: " client_id; printf "\n" >&2
-    IFS= read -rs -p "GitHub OAuth client secret: " client_secret; printf "\n" >&2
-    [[ $client_id =~ ^[a-zA-Z0-9_.-]+$ && $client_secret =~ ^[a-zA-Z0-9_.-]+$ ]]
-    config_dir=/var/lib/gao/config
-    temp_config=$(mktemp "$config_dir/.github-oauth.XXXXXXXX")
-    trap "rm -f -- \"\$temp_config\"" EXIT
-    printf "%s\n" "$client_id" "$client_secret" > "$temp_config"
-    sync "$temp_config"
-    mv -fT -- "$temp_config" "$config_dir/github-oauth"
-    sync "$config_dir"
-'
-docker compose -f deployments/appliance.compose.yaml restart appliance
+(umask 077; cp -n .env.example .env)
+chmod 600 .env
 ```
 
-The file has two lines, client ID followed by client secret, and must be
-a regular file owned by the service user with mode `0600`. The appliance
-reads it as data at startup and enables GitHub sign-in when the file is valid.
-An absent file keeps the CLI pairing flow available. Invalid files fail startup
-and can be replaced with the same provisioning command using
-`docker compose run --rm --no-deps --user postgres --entrypoint bash appliance -ec '…'`
-when the service is stopped. Credentials go only to the API environment at
-runtime. The persisted vault key is used by the existing OAuth handler.
+Edit `.env` and fill `GAO_GITHUB_CLIENT_ID` and `GAO_GITHUB_CLIENT_SECRET`.
+Leave both blank when using the appliance without GitHub OAuth. Git ignores
+`.env`, and the appliance Dockerfile excludes it from the build context.
+
+```sh
+docker compose --env-file .env -f deployments/appliance.compose.yaml up -d --build --wait
+```
+
+After editing `.env`, run the same command to apply changes by recreating the
+container. A plain restart retains the previous environment. Keep the same
+Compose project name to retain the database and state volumes.
+
+A complete pair from Compose takes precedence over an existing private
+`/var/lib/gao/config/github-oauth` file. With both variables empty, an existing
+volume file still works. If neither source has credentials, CLI pairing
+remains available. A partial or malformed pair fails startup. These are
+server-side values. Operators with Docker access can inspect the container
+configuration, so protect Docker access and avoid sharing resolved Compose
+output or inspection dumps.
 
 For a fresh, unclaimed installation, generate a one-use first-owner code:
 
