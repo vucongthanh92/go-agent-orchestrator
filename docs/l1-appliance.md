@@ -1,0 +1,133 @@
+# L1 local appliance foundation — issue #61
+
+## Baseline and current slice
+
+L0 was accepted after PR #60 merged into main `ad83c7a`. Merge CI
+52437845795 and PR CI52435414410 passed both Go/PostgreSQL and Web jobs.
+The owner conditionally authorized closing #55 once those gates passed; #55 is
+now closed. #59 is merged/closed. #42/#45 remain triage closures with unknown
+root causes; reopen on recurrence with original assertions intact.
+
+The L1 target remains one persistent application container on Docker Desktop
+(Apple Silicon first): Go API + embedded React, private PostgreSQL, worker and
+optional separately routed webhook receiver. Disposable Developer/Test and
+selected runtime images remain separate. Docker-only is the default target;
+no host CLI login, host HOME mount or automatic provider fallback is assumed.
+
+**Implemented in L1A:** the existing API can explicitly bind the container
+interface. This is an entry-point prerequisite, not a complete appliance image,
+Compose installation, supervisor or provider integration. The existing database
+Compose file stays unchanged. No container/application was deployed.
+
+## API listener contract
+
+`API_LISTEN_ADDRESS` accepts only these values:
+
+| Value | Behavior |
+| --- | --- |
+| Unset or `127.0.0.1:8080` | Existing host-local default, including development mode |
+| `0.0.0.0:8080` | Explicit container-interface binding; requires `API_AUTH_MODE=team` |
+| Any other value | Startup error before database I/O |
+
+Empty-host shorthand, IPv6 wildcard, hostnames, other interfaces/ports and padded
+values are rejected instead of silently widening access. Development token mode
+cannot use the container-interface binding. The existing team/owner auth,
+Origin/CSRF, approval and publisher handlers are reused without weaker gates.
+Port 8080 matches the existing dedicated GitHub OAuth callback contract.
+
+A future release Compose must pair container settings
+`API_LISTEN_ADDRESS=0.0.0.0:8080` and `API_AUTH_MODE=team` with host port publishing
+`127.0.0.1:8080:8080`. Do not use the container binding for normal host development
+or publish management on all host interfaces. This environment option alone
+neither establishes a Docker boundary nor prevents a trusted operator from
+misconfiguring host port publication. The release packaging must validate it.
+
+## Planned startup and readiness acceptance
+
+1. Validate private configuration, persistent path ownership/permissions and
+   explicit mode before spawning processes. Do not read ambient Courier secrets.
+2. Start private PostgreSQL; wait within a bounded startup deadline. Keep its
+   port unpublished and key/config/journal paths separate from database files.
+3. Run the existing tracked migrator once per startup to apply pending versions;
+   a second start applies zero when current. Fail closed on unknown version or
+   checksum mismatch; no raw migration replay or data reset.
+4. Reconcile durable runner/publication state and unknown prior shutdown before
+   enabling claims. Unknown termination remains quarantined/NEEDS_HUMAN, with
+   quota/slots held and no blind operation replay.
+5. Start authenticated API with embedded build assets and explicitly configured
+   worker mode. Do not activate a billed provider or manufacture a native-ready
+   profile. Optional webhook ingress stays off until explicitly configured.
+6. Advertise appliance readiness only after required startup gates have passed.
+   Current `/healthz` and `/readyz` remain API liveness and a database `SELECT 1`
+   check; they do not by themselves prove supervisor, migration or runtime health.
+
+## Planned shutdown and restart acceptance
+
+- Stop readiness and new claims first, then signal worker/API/optional receiver.
+- Wait for actual execution teardown and persist stop/evidence. An uncertain
+  runtime must leave durable quarantine and human-intervention state; never
+  release quota or call it CANCELLED because a deadline/lease expired.
+- Stop PostgreSQL last after required state is durable. Handle any child crash
+  through coordinated shutdown, not an unrestricted automatic restart loop.
+- Restart against the same volume without reinitializing identity, encryption
+  keys, credentials, tasks/runs or approvals. Reconcile before resuming claims.
+
+The trusted manager alone may control Docker. No privileged Docker-in-Docker,
+public Docker control, untrusted workload socket mounts, account-bearing images
+or full HOME/Keychain mounts. Runtime image/authentication contracts and online
+Developer capability remain separately verified later slices.
+
+## Remaining L1 work and checks
+
+Issue #61 tracks pinned multi-stage ARM64 images, release-specific Compose,
+supervision, persistent private volume, first-owner setup/recovery, health and
+readiness, and disposable installation/restart/shutdown tests. The developer
+Compose file is not a release appliance. Tests must use an owned disposable
+install, not the owner's PostgreSQL/schema/config.
+
+Prove first start and repeat start, idempotent migration, failure/checksum
+rollback, unexpected process exit, graceful stop, persistence across restart,
+unknown-stop refusal to resume and cleanup. Record actual image/architecture and
+commands. Backup/restore and clean-Mac release acceptance remain tracked release
+gates; no v1-complete claim follows from this listener change.
+
+L1A tests table-drive allowed/rejected addresses and require unsafe container
+mode to fail before DB configuration is used. Required Go unit/race/vet checks
+and observed availability are recorded below. No dependency, UI, quota, provider,
+workflow assertion, application data or schema migration changes in this slice.
+
+## L1A validation evidence
+
+- Go 1.27.5: `go test -race ./cmd/api -count=1 -v` passed, including all 13
+  address/auth combinations and rejection before DB I/O.
+- `go test ./... -count=1`, `go test -race ./... -count=1`, and `go vet ./...`
+  passed sequentially. No existing assertion or deadline was changed.
+- `sh -n scripts/test-container-listener.sh` and `git diff --check` passed.
+- The opt-in listener script cross-built the Linux ARM64 API and ran it alongside
+  PG19 in one owned temporary container. Random management host port was
+  loopback-only; PG port unpublished. Health/readiness were reachable,
+  unauthenticated management returned 401, development-mode wildcard startup
+  failed before DB access, SIGTERM stopped API with exit0 and PG stayed healthy.
+
+Reproduce with a locally present digest-pinned official PostgreSQL image:
+
+```sh
+API_CONTAINER_TEST_IMAGE=postgres@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 \
+  sh scripts/test-container-listener.sh
+```
+
+This developer check requires Go, Docker and curl on the host; it does not claim
+Docker-only user installation. It deliberately builds without embedded UI and
+uses `agent_orchestrator_test_listener` in an ephemeral fixture DB, not the
+application schema. No task/runtime, migration or OAuth call is made. The script
+cleans its container/tmp files on success/failure; a Docker daemon outage or host
+kill still requires operator cleanup and is not reported as successful cleanup.
+
+The old temporary Go cache had empty extracted source/module directories and
+initial checks failed at setup, not assertions. A new dedicated cache restored
+pinned toolchain/dependencies without modifying go.mod/go.sum:
+`GOMODCACHE=/private/tmp/gao61-mod`, `GOCACHE=/private/tmp/gao61-build`, standard
+`GOPROXY=https://proxy.golang.org,direct`. PATH included that toolchain's bin for
+nested offline Go fixture commands; version remained 1.27.5. No dependency or
+checksum gate was relaxed. No frontend change; Web/browser suites were not rerun
+for this slice. Full application installation/restart/backup remains unverified.

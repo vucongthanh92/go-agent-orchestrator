@@ -30,6 +30,10 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	address, err := listenAddress(os.Getenv("API_LISTEN_ADDRESS"), os.Getenv("API_AUTH_MODE"))
+	if err != nil {
+		return err
+	}
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL is required")
@@ -141,7 +145,7 @@ func run(ctx context.Context) error {
 		return assetErr
 	}
 	server := &http.Server{
-		Addr: "127.0.0.1:8080", Handler: handler,
+		Addr: address, Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second,
 	}

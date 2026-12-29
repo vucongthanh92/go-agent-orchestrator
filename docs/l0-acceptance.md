@@ -55,3 +55,12 @@ backup/restore remain later milestones. Migration17 remains unapplied to the
 owner's application database by this work; activation is separate. No deployment,
 live model call, provider/account setup, new publication or application data
 operation was performed for this review.
+
+## Owner acceptance after PR #60
+
+The owner merged PR #60; main `ad83c7a` equals reviewed head `581c274` and
+merge CI52437845795 passed both jobs. After rechecking those gates, #55 was
+closed under the owner's conditional instruction. L0 is accepted with the
+explicit #42/#45 triage uncertainty above. The owner authorized L1 separately
+under #61; see [L1 foundation](l1-appliance.md). This supersedes the earlier
+acceptance-ready/pending-review status, without changing historical evidence.
