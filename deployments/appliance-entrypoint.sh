@@ -82,6 +82,8 @@ fi
 # Initialize private state before starting the database or any application.
 # shellcheck source=deployments/appliance-storage.sh
 source /opt/gao/storage
+# shellcheck source=deployments/appliance-oauth.sh
+source /opt/gao/oauth
 
 postgres -c listen_addresses='' -c "unix_socket_directories=$socket_dir" &
 db_pid=$!
@@ -102,7 +104,14 @@ app_pids=()
 
 /opt/gao/bin/worker --worker-id appliance --handoff-only --runner-state-dir "$state_dir/journal" &
 app_pids+=("$!")
-/opt/gao/bin/api &
+(
+    if (( ${#oauth_settings[@]} )); then
+        export LOCAL_GITHUB_LOGIN=true
+        export GAO_GITHUB_CLIENT_ID="${oauth_settings[0]}"
+        export GAO_GITHUB_CLIENT_SECRET="${oauth_settings[1]}"
+    fi
+    exec /opt/gao/bin/api
+) &
 app_pids+=("$!")
 services_started=1
 printf '%s\n' "$db_pid" "${app_pids[@]}" > "$ready_file"

@@ -18,3 +18,4 @@ web/test-results
 !deployments/appliance-entrypoint.sh
 !deployments/appliance-healthcheck.sh
 !deployments/appliance-storage.sh
+!deployments/appliance-oauth.sh

@@ -222,9 +222,8 @@ Keep both volumes together when backing up or restoring the installation and
 protect the state backup as credential material. Keep the Compose project name
 stable during upgrades so Compose reuses both volumes.
 
-Operator files in `config` are stored as files. Automatic config loading and
-OAuth provisioning are separate. The worker stays `handoff-only`, so the
-persistent journal path is provisioned for later execution modes.
+The worker stays `handoff-only`, so the persistent journal path is provisioned
+for later execution modes. The OAuth configuration below is loaded at startup.
 
 The Compose lifecycle check writes synthetic configuration and journal files
 into a disposable installation, then compares them and the key across
@@ -235,3 +234,62 @@ Validation passed on Docker Desktop ARM64. A separate offline image check
 also rejected a different key and a key with mode `0644`, then accepted the
 original key restored to mode `0600`. The Compose project, its two volumes and
 network were removed after the test. Go unit tests, race tests and vet passed.
+
+## GitHub OAuth configuration (#69)
+
+Register a dedicated [GitHub OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+Set its homepage to `http://127.0.0.1:8080` and the authorization callback to
+`http://127.0.0.1:8080/v1/ui/auth/github/callback`. Keep the browser on
+`127.0.0.1` so the browser sends the OAuth flow cookie on the callback.
+
+Start the appliance once to initialize its private volumes. Then run this
+command from a terminal to enter the credentials without echoing them or
+putting them on the command line:
+
+```sh
+docker compose -f deployments/appliance.compose.yaml exec -u postgres appliance bash -ec '
+    umask 077
+    IFS= read -rs -p "GitHub OAuth client ID: " client_id; printf "\n" >&2
+    IFS= read -rs -p "GitHub OAuth client secret: " client_secret; printf "\n" >&2
+    [[ $client_id =~ ^[a-zA-Z0-9_.-]+$ && $client_secret =~ ^[a-zA-Z0-9_.-]+$ ]]
+    config_dir=/var/lib/gao/config
+    temp_config=$(mktemp "$config_dir/.github-oauth.XXXXXXXX")
+    trap "rm -f -- \"\$temp_config\"" EXIT
+    printf "%s\n" "$client_id" "$client_secret" > "$temp_config"
+    sync "$temp_config"
+    mv -fT -- "$temp_config" "$config_dir/github-oauth"
+    sync "$config_dir"
+'
+docker compose -f deployments/appliance.compose.yaml restart appliance
+```
+
+The file has two lines, client ID followed by client secret, and must be
+a regular file owned by the service user with mode `0600`. The appliance
+reads it as data at startup and enables GitHub sign-in when the file is valid.
+An absent file keeps the CLI pairing flow available. Invalid files fail startup
+and can be replaced with the same provisioning command using
+`docker compose run --rm --no-deps --user postgres --entrypoint bash appliance -ec '…'`
+when the service is stopped. Credentials go only to the API environment at
+runtime. The persisted vault key is used by the existing OAuth handler.
+
+For a fresh, unclaimed installation, generate a one-use first-owner code:
+
+```sh
+docker compose -f deployments/appliance.compose.yaml exec -u postgres appliance \
+  env 'DATABASE_URL=postgresql://postgres@/postgres?host=/run/postgresql&sslmode=disable' \
+  /opt/gao/bin/owner-setup
+```
+
+Enter the code at [local sign-in](http://127.0.0.1:8080/login) and complete
+GitHub consent. For an installation that already contains users, see the
+[explicit existing-user setup procedure](github-login.md#run-and-claim-the-installation).
+The worker stays in `handoff-only` mode.
+
+The disposable ARM64 Compose check verifies that GitHub sign-in is absent
+before configuration and available after recreating the container with the
+same volumes. It issues a first-owner code and validates the configured client
+ID, loopback callback and PKCE method in the authorization URL without
+following that URL. The client secret is absent from the response. Separate
+offline checks verified rejection of incomplete files, broad permissions and
+symlinks. GitHub consent and token exchange with a real OAuth app require
+credentials supplied by the operator.
