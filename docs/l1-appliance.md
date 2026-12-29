@@ -165,3 +165,39 @@ exited with status zero on Compose stop. Recreating the container with its
 original volume preserved every migration ledger version and timestamp.
 The migrator reported zero newly applied versions. The test container, network
 and volume were removed afterward.
+
+## Supervisor lifecycle (#65)
+
+Compose readiness requires the PostgreSQL, API and handoff worker processes to
+be present and the API's database probe to return HTTP 200. The supervisor
+removes its readiness marker as shutdown begins. It sends SIGTERM to the
+application processes first. The API waits for HTTP shutdown before closing
+its database pool. The supervisor allows 12 seconds for application shutdown,
+then escalates to SIGKILL and reports failure if needed. PostgreSQL receives
+its fast shutdown signal after the application processes exit, with 20 seconds
+to stop within the Compose grace period of 45 seconds.
+
+If a child exits unexpectedly, the supervisor brings down the other processes
+and exits nonzero. Starting the service again reuses the same PostgreSQL volume
+and runs the tracked migrator. The worker retains its existing expired-lease
+reconciliation and starts in `handoff-only` mode. Readiness covers the local
+processes and database probe. Recovery of external model jobs remains a
+separate milestone.
+
+Run the lifecycle test from the repository root with Docker Desktop running
+and port 8080 available:
+
+```sh
+bash scripts/test-appliance-supervisor.sh
+```
+
+The script builds the image and starts a disposable Compose project. It checks
+clean stop and container recreation, kills the handoff worker to check failure
+propagation, then suspends the worker to verify that shutdown escalates when it
+cannot handle SIGTERM. After each restart it compares the database identity and
+the complete migration ledger, including checksums and timestamps. Its cleanup removes only the disposable project's resources.
+
+Validation on Docker Desktop with the ARM64 image passed for all three
+shutdown and restart paths. The disposable container, network and volume were
+removed. `go test ./... -count=1`, `go test -race ./... -count=1`,
+`go vet ./...`, shell syntax checks and `git diff --check` passed.

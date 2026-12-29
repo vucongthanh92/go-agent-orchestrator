@@ -13,17 +13,58 @@ export LOCAL_UI_ORIGIN=http://127.0.0.1:8080
 
 db_pid=''
 app_pids=()
+services_started=0
+ready_file="$socket_dir/gao-services"
+rm -f "$ready_file"
+
+# Bash reaps background children while this loop runs. Bound the time before
+# escalation so Docker's grace period still leaves time to stop PostgreSQL.
+await_exit() {
+    local deadline=$((SECONDS + $1))
+    shift
+    local pid
+    while :; do
+        for pid in "$@"; do
+            if kill -0 "$pid" 2>/dev/null; then
+                break
+            fi
+        done
+        if ! kill -0 "$pid" 2>/dev/null; then
+            return 0
+        fi
+        if ((SECONDS >= deadline)); then
+            return 1
+        fi
+        sleep 0.1
+    done
+}
+
 shutdown() {
     local status=$?
     trap - EXIT
     trap '' TERM INT
+    rm -f "$ready_file"
     if (( ${#app_pids[@]} > 0 )); then
         kill -TERM "${app_pids[@]}" 2>/dev/null || true
-        wait "${app_pids[@]}" || true
+        if ! await_exit 12 "${app_pids[@]}"; then
+            echo 'Application shutdown timed out' >&2
+            kill -KILL "${app_pids[@]}" 2>/dev/null || true
+            status=1
+        fi
+        for pid in "${app_pids[@]}"; do
+            if ! wait "$pid" && ((services_started)); then
+                status=1
+            fi
+        done
     fi
     if [[ -n $db_pid ]]; then
         kill -INT "$db_pid" 2>/dev/null || true
-        wait "$db_pid" || status=1
+        if await_exit 20 "$db_pid"; then
+            wait "$db_pid" || status=1
+        else
+            echo 'PostgreSQL shutdown timed out' >&2
+            status=1
+        fi
     fi
     exit "$status"
 }
@@ -31,7 +72,10 @@ trap shutdown EXIT
 trap 'exit 0' TERM INT
 
 if [[ ! -s $PGDATA/PG_VERSION ]]; then
-    initdb --auth-local=peer --auth-host=scram-sha-256 --username=postgres
+    initdb --auth-local=peer --auth-host=scram-sha-256 --username=postgres &
+    app_pids=("$!")
+    wait "${app_pids[0]}"
+    app_pids=()
 fi
 postgres -c listen_addresses='' -c "unix_socket_directories=$socket_dir" &
 db_pid=$!
@@ -54,6 +98,16 @@ app_pids=()
 app_pids+=("$!")
 /opt/gao/bin/api &
 app_pids+=("$!")
-wait -n "$db_pid" "${app_pids[@]}"
-echo 'An appliance process exited unexpectedly' >&2
-exit 1
+services_started=1
+printf '%s\n' "$db_pid" "${app_pids[@]}" > "$ready_file"
+# A child can exit before wait -n begins. Check all children first and keep
+# monitoring even when Bash has already collected a child's exit status.
+while :; do
+    for pid in "$db_pid" "${app_pids[@]}"; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "An appliance process exited unexpectedly (PID $pid)" >&2
+            exit 1
+        fi
+    done
+    sleep 0.25
+done

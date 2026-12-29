@@ -11,7 +11,7 @@ services:
     volumes:
       - appliance-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3; read -r status <&3; [[ $$status == 'HTTP/1.0 200 '* ]]"]
+      test: ["CMD", "/bin/bash", "/opt/gao/healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 12
