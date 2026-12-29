@@ -290,3 +290,23 @@ following that URL. The client secret is absent from the response. Separate
 offline checks verified rejection of incomplete files, broad permissions and
 symlinks. GitHub consent and token exchange with a real OAuth app require
 credentials supplied by the operator.
+
+## L1 acceptance checks (#74)
+
+Run `bash scripts/test-appliance-supervisor.sh` from the repository root.
+The script uses a disposable Compose project and a random host loopback port.
+HTTP requests keep the normal appliance host and callback URL through cURL's
+connection override. The script requires Compose support for `!override`.
+
+In addition to shutdown and volume checks, the script issues a first-owner
+code, recreates the appliance to apply updated OAuth settings, and uses the
+same code to start authorization. This exercises application data across
+container replacement. Live GitHub consent and token exchange are separate
+operator checks.
+
+For the migration failure case, the script builds a test-only image from
+the checked-out commit with one comment appended to an already-applied
+migration. It verifies that startup exits nonzero with a checksum error.
+It then starts the original image on the same volumes and compares the
+database identity, migration ledger and private state to the initial hashes.
+The worker runs in handoff-only mode throughout.
