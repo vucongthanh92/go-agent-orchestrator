@@ -2,14 +2,16 @@
 set -euo pipefail
 
 socket_dir=/run/postgresql
+state_dir=/var/lib/gao
 if [[ $(id -u) == 0 ]]; then
-    install -d -m 0700 -o postgres -g postgres "$PGDATA" "$socket_dir"
+    install -d -m 0700 -o postgres -g postgres "$PGDATA" "$socket_dir" "$state_dir"
     exec gosu postgres /bin/bash "$0"
 fi
 
 export DATABASE_URL='postgresql://postgres@/postgres?host=/run/postgresql&sslmode=disable'
 export API_AUTH_MODE=team API_LISTEN_ADDRESS=0.0.0.0:8080
 export LOCAL_UI_ORIGIN=http://127.0.0.1:8080
+export GAO_CREDENTIAL_KEY_FILE="$state_dir/keys/credential.key"
 
 db_pid=''
 app_pids=()
@@ -77,6 +79,10 @@ if [[ ! -s $PGDATA/PG_VERSION ]]; then
     wait "${app_pids[0]}"
     app_pids=()
 fi
+# Initialize private state before starting the database or any application.
+# shellcheck source=deployments/appliance-storage.sh
+source /opt/gao/storage
+
 postgres -c listen_addresses='' -c "unix_socket_directories=$socket_dir" &
 db_pid=$!
 for ((attempt=0; attempt<30; attempt++)); do
@@ -94,7 +100,7 @@ app_pids=("$migration_pid")
 wait "$migration_pid"
 app_pids=()
 
-/opt/gao/bin/worker --worker-id appliance --handoff-only &
+/opt/gao/bin/worker --worker-id appliance --handoff-only --runner-state-dir "$state_dir/journal" &
 app_pids+=("$!")
 /opt/gao/bin/api &
 app_pids+=("$!")

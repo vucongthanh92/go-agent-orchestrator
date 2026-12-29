@@ -201,3 +201,37 @@ Validation on Docker Desktop with the ARM64 image passed for all three
 shutdown and restart paths. The disposable container, network and volume were
 removed. `go test ./... -count=1`, `go test -race ./... -count=1`,
 `go vet ./...`, shell syntax checks and `git diff --check` passed.
+
+## Private appliance state (#67)
+
+Compose creates an `appliance-state` named volume alongside `appliance-data`.
+The service user owns the state directories with mode `0700`.
+
+| Container path | Purpose |
+| --- | --- |
+| `/var/lib/gao/config` | Persistent directory for operator-managed configuration files |
+| `/var/lib/gao/keys/credential.key` | Appliance vault key, passed to the API through `GAO_CREDENTIAL_KEY_FILE` |
+| `/var/lib/gao/journal` | Durable runner state directory passed to the worker |
+
+The appliance generates the vault key on first use with mode `0600` and
+publishes it atomically. It stores a fingerprint in the PostgreSQL data volume
+before starting the services. An existing installation with no fingerprint
+initializes once. A missing, invalid or mismatched key on a paired installation
+stops startup. Restore the original matching state volume to recover access.
+Keep both volumes together when backing up or restoring the installation and
+protect the state backup as credential material. Keep the Compose project name
+stable during upgrades so Compose reuses both volumes.
+
+Operator files in `config` are stored as files. Automatic config loading and
+OAuth provisioning are separate. The worker stays `handoff-only`, so the
+persistent journal path is provisioned for later execution modes.
+
+The Compose lifecycle check writes synthetic configuration and journal files
+into a disposable installation, then compares them and the key across
+recreation and restart without printing key material. It also verifies that
+startup rejects a missing key and recovers after the original key is restored.
+
+Validation passed on Docker Desktop ARM64. A separate offline image check
+also rejected a different key and a key with mode `0644`, then accepted the
+original key restored to mode `0600`. The Compose project, its two volumes and
+network were removed after the test. Go unit tests, race tests and vet passed.
