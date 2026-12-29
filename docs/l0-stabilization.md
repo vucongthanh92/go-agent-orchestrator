@@ -126,3 +126,14 @@ This slice retains real errors, cancellation, fence, quarantine and quota gates.
 Its evidence does not establish that every historical database failure shares
 this cause. No later milestone is authorized. The owner separately authorized
 commit, push and a PR for #57; merge remains a human decision.
+
+## Final L0 acceptance review
+
+Main `1bfd17d` and merge CI run 52314563265 are now confirmed green. The owner
+closed #45 after non-reproduction, explicitly retaining unknown root cause,
+as already done for #42. See [the acceptance matrix](l0-acceptance.md) for the
+remaining gates, exact evidence boundary and milestone review status. No runtime
+or assertion changes were needed for the final review. L1 is not started.
+
+Issue #59 separately records [issue conventions](issue-conventions.md) and new
+GitHub issue templates; they become available after the owner merges that work.

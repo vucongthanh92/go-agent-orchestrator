@@ -455,6 +455,7 @@ that a real PR was published. Application data and migration ledger are untouche
 
 ## Further reading and roadmap
 
+- [L0 acceptance review](docs/l0-acceptance.md) and [issue conventions](docs/issue-conventions.md).
 - [Local Single-User v1 plan](docs/local-single-user-v1-plan.md) and [L0 stabilization evidence](docs/l0-stabilization.md).
 - [Live OpenCode workflow](docs/opencode-live-workflow.md): runtime, security, limits and native test opt-in.
 - [Full-flow/team guide](docs/full-flow.md): deterministic workflow, membership and publication reconciliation.
