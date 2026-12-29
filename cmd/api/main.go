@@ -150,6 +150,7 @@ func run(ctx context.Context) error {
 		WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second,
 	}
 	shutdown := make(chan struct{})
+	shutdownDone := make(chan error, 1)
 	defer close(shutdown)
 	go func() {
 		select {
@@ -158,12 +159,15 @@ func run(ctx context.Context) error {
 			defer cancel()
 			if err := server.Shutdown(deadline); err != nil {
 				_ = server.Close()
+				shutdownDone <- err
+				return
 			}
+			shutdownDone <- nil
 		case <-shutdown:
 		}
 	}()
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	return <-shutdownDone
 }
