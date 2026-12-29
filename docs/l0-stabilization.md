@@ -137,3 +137,10 @@ or assertion changes were needed for the final review. L1 is not started.
 
 Issue #59 separately records [issue conventions](issue-conventions.md) and new
 GitHub issue templates; they become available after the owner merges that work.
+
+## Quota-tail investigation evidence
+
+The [#42 investigation record](l0-quota-tail.md) documents the controlled
+contention test and the additional full-flow failure diagnostics. The original
+intermittent failure did not recur end to end. Issue #42 was closed by owner
+triage, and its root cause remains unconfirmed.

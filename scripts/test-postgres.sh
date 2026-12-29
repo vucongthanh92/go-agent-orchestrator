@@ -57,6 +57,9 @@ run_case() {
 }
 
 case "${TEST_CASE:-all}" in
+ quota-tail)
+ run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestQuotaTailContention
+ exit ;;
  lifecycle-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
  run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
@@ -107,7 +110,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, quota-tail, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -120,6 +123,7 @@ run_case agent_orchestrator_test_recovery_ RECOVERY_TEST_DATABASE_URL ./internal
 run_case agent_orchestrator_test_recovery_stop_ RECOVERY_TEST_DATABASE_URL ./internal/store/postgres TestWorkerQuarantinesUnknownTermination
 run_case agent_orchestrator_test_team_ TEAM_TEST_DATABASE_URL ./internal/store/postgres TestTeamQuotaConcurrency
 run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestDispatchConcurrencyLimits
+run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestQuotaTailContention
 run_case agent_orchestrator_test_http_ TEAM_HTTP_TEST_DATABASE_URL ./internal/httpapi TestTeamHTTPIsolation
 run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableFullFlow
 run_case agent_orchestrator_test_fullflow_tamper_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestChangedPRHeadInvalidatesEvidence

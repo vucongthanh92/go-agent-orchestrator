@@ -600,8 +600,14 @@ func runFullFlow(t *testing.T, tamper bool, liveOption ...bool) {
 	var blockedState string
 	if err := db.Table("runs").Select("state").Where("task_id=?", hookTask).Row().Scan(&blockedState); err != nil || blockedState != "NEEDS_HUMAN" {
 		var diagnostic []map[string]any
-		db.Table("runs").Select("id,state,worker_id,project_id,stop_reason").Find(&diagnostic)
+		db.Table("runs").Select("id,state,worker_id,project_id,stop_reason,fence_token,state_version,next_run_at,deadline_at,cancel_requested_at").Find(&diagnostic)
 		t.Logf("synthetic dispatch state: %+v", diagnostic)
+		var quota []map[string]any
+		db.Table("quota_accounts").Select("project_id,user_id,limit_units,reserved_units,used_units").Find(&quota)
+		t.Logf("synthetic quota state: %+v", quota)
+		var locks []map[string]any
+		db.Raw("SELECT locktype,mode,granted,count(*) AS count FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND locktype='advisory' GROUP BY locktype,mode,granted").Scan(&locks)
+		t.Logf("database advisory lock counts (not proof of the earlier claim snapshot): %+v", locks)
 		t.Fatalf("quota did not stop the task %s %v", blockedState, err)
 	}
 	request("DELETE", "/v1/projects/"+project+"/members/"+secondUser, nil, 200)
