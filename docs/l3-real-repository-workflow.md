@@ -1,0 +1,199 @@
+# L3 real repository workflow
+
+**Status:** proposed plan, awaiting owner review (#91). Nothing in this
+document is implemented unless it is listed under the baseline.
+Progress is tracked in the
+[L3 Wiki plan](https://github.com/vucongthanh92/go-agent-orchestrator/wiki/L3-Real-Repository-Workflow).
+Release scope and phase gates come from the
+[Local Single-User v1 plan](local-single-user-v1-plan.md).
+
+## Goal
+
+An owner accepts an issue from a linked Go repository. The orchestrator plans
+the change, freezes acceptance checks, produces a candidate in a sandbox,
+verifies it independently and, after a separate owner approval, opens exactly
+one draft pull request. A person merges it.
+
+L3 is done when this works on a disposable real repository with at least one
+natively verified provider, and every other provider is either verified or shown
+as unavailable with a reason. The v1 release needs an owner decision if any of
+the four providers stays unavailable.
+
+## Baseline on main `968f90d`
+
+The state machine, approvals, leases, quota, quarantine and evidence records
+already exist and are reused. The parts below are still tied to the synthetic
+`duplicate-credit-v1` fixture.
+
+| Area | Today | Needed for L3 |
+| --- | --- | --- |
+| Intake | `task.Intake.ValidRuntime` requires the fixture ID for every executable runtime | Accept a linked project with a verified execution profile |
+| Checkout | Commits are checked for reachability only; no source is fetched | Trusted fetch of the pinned SHA into a bounded workspace |
+| Plan and tests | `workflow.LiveFixture` hard-codes the task, `credit.go` and two assertions | Repository-specific plan, scope and executable acceptance files |
+| Developer | `runner.AssignedDeveloper` path permits changes to `credit.go` only, without network | Several files inside the approved scope and a restricted model channel |
+| Verifier | Image cache and base-failure check match one fixture | Approved commands, prepared modules and a general regression result |
+| Sandbox | At most 256 MiB workspace, 2 GiB memory, 10 minutes, 16 MiB archive | Measured limits for real Go repositories, still finite |
+| Publisher | Writes under `testdata/published/`, uses fixture branch names and issue numbers, and calls GitHub through a `gh` login | Real paths, source issue link and the project's publish grant |
+| Appliance | Worker runs `--handoff-only`; Compose gives it no Docker access | A trusted RunnerManager connection for the worker alone |
+| Dispatch budget | Onboarding creates a zero budget | An explicit owner action that sets a project limit |
+| Codex | Native text launch is blocked because tool denial is unproven | A verified text contract and a separate Developer contract |
+| Claude | One small native probe on macOS | Linux container authentication, cancellation and restart evidence |
+| Antigravity | No adapter; the Gemini CLI adapter is separate | New adapter based on the current official CLI contract |
+| OpenCode | Pinned and exercised with the synthetic fixture | Revalidation in the release image |
+
+## Flow
+
+```mermaid
+flowchart TD
+    A["Accepted task: pinned base SHA and source revision"] --> B["Trusted checkout and bounded export"]
+    B --> C["Planner proposes scope, files and commands"]
+    C --> D{"Owner approves plan"}
+    D --> E["Test Author writes acceptance files"]
+    E --> F["Verifier proves the regression on base"]
+    F --> G{"Owner freezes acceptance bundle"}
+    G --> H["Developer edits approved paths in a sandbox"]
+    H --> I["Independent verifier runs frozen checks"]
+    I --> J["Read-only reviewer"]
+    J -->|"bounded repair"| H
+    J --> K{"Owner approves exact candidate"}
+    K --> L["Go Publisher opens one draft PR"]
+```
+
+A rejected gate, provider error, exhausted limit or unknown stop ends in
+`NEEDS_HUMAN`. It never continues with another provider.
+
+## Contracts
+
+### Execution profile
+
+Each project gets a versioned profile that the owner approves. Its digest is
+part of the plan approval, so a change invalidates later approvals.
+
+- Repository ID and target branch come from the existing L2 binding.
+- Go version, module directory and digest-pinned verifier image.
+- Named check commands stored as argument lists. The default set is
+  `go test ./...`, `go test -race ./...` and `go vet ./...`. Text from an issue
+  or model never becomes a command.
+- Allowed and denied paths. CI configuration, Git metadata, credentials and the
+  frozen acceptance files are always denied to the Developer.
+- Limits for files, bytes, time, memory, processes and repairs.
+
+The first version supports one Go module per project, public module dependencies
+and Linux checks. It rejects submodules, Git LFS, symlinks that leave the
+workspace, private modules and tests that need external services. The rejection
+must name the reason.
+
+### Checkout and dependencies
+
+- The trusted control plane fetches the pinned commit with the project's read
+  access, confirms the commit ID and exports regular files only.
+- The token stays in the control plane. The export contains no `.git` directory
+  or credential.
+- Module download is a separate trusted step that checks `go.sum` and records a
+  digest. It must not run repository code. Verification then runs with no network.
+
+### Acceptance bundle
+
+- The Test Author returns test files for paths the plan names. The owner sees
+  their full content before freezing them.
+- For a bug, the new check must fail on base for the intended reason, and the
+  existing checks must give a recorded baseline. Compile errors, missing modules
+  and timeouts are not a regression proof.
+- For new behavior, the owner explicitly accepts other evidence.
+- The same bundle digest runs on base and candidate.
+
+### Developer sandbox
+
+- Input is the exported base, approved plan and read-only acceptance files.
+  Output is a file set that trusted code compares with base.
+- The workload holds no GitHub, database or Docker access.
+- The model credential stays outside the sandbox. A narrow proxy adds it,
+  permits only the selected provider endpoint, binds use to one run and enforces
+  time and request limits. The sandbox has no other route.
+
+### Provider failure and reassignment
+
+- An error, quota limit or deadline records known usage and stop status, then
+  pauses the run.
+- The owner chooses retry, reassignment or cancel. All three require a confirmed
+  stop. An unknown stop keeps the quarantine, lease and reservation.
+- Reassignment creates a new assignment snapshot and requires fresh approval.
+  History and settled usage remain.
+
+### Publication
+
+- The Publisher mints a short-lived token from the project's saved publish
+  grant and checks repository ID and permissions again.
+- It compares base, candidate, plan, tests and approval digests before any write.
+- A moved target branch needs a new base, verification and approval.
+- Branch and draft PR creation keep the existing operation record, so a lost
+  response is reconciled instead of repeated.
+- The PR body lists the source issue, checks, base and candidate IDs and limits.
+
+## Slices
+
+Each slice is one issue and one PR. Offline slices come first; a native call
+waits for its own approval.
+
+| # | Slice | Depends on | Acceptance |
+| --- | --- | --- | --- |
+| 1 | Execution profile and real-task intake | L2 | A profile is versioned and project-scoped. A project without one stays handoff-only. Fixture tasks still work. |
+| 2 | Trusted checkout | 1 | Pinned SHA is exported within limits. Wrong commit, escaping link, oversized tree and revoked access fail closed. No token reaches the export. |
+| 3 | Dependency preparation and general verifier | 2 | Checks run offline on two small Go modules with different layouts. Test failure, build failure, timeout and missing module are reported separately. |
+| 4 | Plan and acceptance bundle | 3 | A regression fails on base for the intended reason. A changed plan, file or profile invalidates approval. |
+| 5 | Developer candidate, review and repair | 4 | A controlled emulator changes several files. Out-of-scope edits and changed tests are rejected. Repairs stop at the limit. |
+| 6 | Publisher for real repositories | 5 | A fake GitHub API receives one branch and one draft PR with real paths. Lost response, moved base and changed candidate are covered. |
+| 7 | Appliance execution | 5 | The worker reaches Docker through the trusted manager. API, webhook, Developer and verifier cannot. Restart mid-run reconciles or quarantines. The owner sets a budget. |
+| 8 | Retry, reassignment and cancel | 5 | No path switches providers automatically. Unknown stop blocks new work. Usage settles once. |
+| 9 | Model channel and Codex | 7, 8 | Offline contract first, then approved native text and Developer runs, including cancellation. |
+| 10 | Claude Code | 9 | The same contract passes in a clean ARM64 container. |
+| 11 | Antigravity CLI | 9 | A separate adapter passes, or the profile stays disabled with a clear reason. |
+| 12 | OpenCode | 9 | The pinned adapter passes again in the release image. |
+| 13 | Live acceptance | 6, 9 | An approved issue in the disposable repository becomes one real draft PR with matching evidence. |
+
+Slices 6, 7 and 8 can proceed in any order after slice 5. Slice 13 can run with
+Codex and a reviewer that uses a different verified model, then repeat as more
+providers pass. The v1 plan estimates 5–7 focused days for L3. Provider
+isolation is the largest uncertainty, so review the estimate after slice 5.
+
+L3 uses the existing approval and publication API with an owner token. The full
+approval, diff and run screens belong to L4.
+
+## Owner decisions
+
+| Decision | Needed before | Recommendation |
+| --- | --- | --- |
+| Give the appliance worker access to the Docker engine | Slice 7 | Approve for the worker process only. Docker access is close to full control of the Docker Desktop VM. |
+| Codex authentication in a container: account login or API key | Slice 9 | Decide after checking current official documentation and terms. |
+| Call, time and spending limits for native tests | Slice 9 | Set a separate limit for each provider. |
+| Disposable repository with an issue and publish App installation | Slice 13 | Use a small Go module with no secrets and protected `main`. |
+| Release scope if a provider cannot pass | After slices 9–12 | Ship with it disabled only by explicit owner decision. |
+
+## Verification
+
+Every code slice runs:
+
+```sh
+gofmt -l .
+go test ./... -count=1
+go test -race ./... -count=1
+go vet ./...
+```
+
+Slices that touch PostgreSQL, Docker or web also run the related opt-in checks.
+New database tests use `agent_orchestrator_test_*` schemas only. Record offline,
+native and live results separately. A passing emulator does not prove a provider,
+and a mocked pull request does not prove publication.
+
+L3 closes only after the live acceptance record names the main commit, image
+digests, provider versions, issue, draft PR, check results and cleanup.
+
+## Related documents
+
+- [Workflow and gates](workflow.md)
+- [Security and operations](security.md)
+- [RunnerManager](runner-manager.md)
+- [Assigned worker](assigned-worker.md)
+- [CLI providers](cli-providers.md)
+- [Task role assignments](task-role-assignments.md)
+- [L2 workspace and connections](l2-workspace-connections.md)
