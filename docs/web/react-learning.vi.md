@@ -285,3 +285,12 @@ và Mobile bằng GitHub fixture.
 - Bài tập → nhập một ID hợp lệ rồi quan sát nút gửi trước và sau khi xác nhận.
 - Kiểm tra → nút chỉ bật khi đủ dữ liệu và xác nhận. Sau khi lưu, Workspace đọc
   lại trạng thái của project từ API.
+
+### Trạng thái nguồn task theo project
+
+- Khái niệm → `useEffect` tải dữ liệu theo project. Sau mutation, component
+  đọc lại trạng thái từ API để hiển thị kết quả đã lưu.
+- File → `web/src/features/onboarding/TaskSources.tsx`.
+- Bài tập → mở hai project và so sánh kết quả sau khi kết nối một nguồn.
+- Kiểm tra → nguồn đã lưu chỉ hiện ở project tương ứng. Sau một lần kiểm tra
+  không thành công, trạng thái chuyển sang **Unavailable** và giờ kiểm tra đổi.
