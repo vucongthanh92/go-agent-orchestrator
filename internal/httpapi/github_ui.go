@@ -16,6 +16,7 @@ import (
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
 	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
 	"gorm.io/gorm"
 )
 
@@ -297,6 +298,46 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 			}
 		}))
 	}
+	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/tasks", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+		project := r.PathValue("project_id")
+		if !uuidPattern.MatchString(project) {
+			writeJSON(w, 404, map[string]string{"error": "project not found"})
+			return
+		}
+		key := requestKey(w, r)
+		if key == "" {
+			return
+		}
+		var input struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			BaseSHA     string `json:"base_sha"`
+		}
+		if !decodeUI(w, r, &input) {
+			return
+		}
+		input.Title = strings.TrimSpace(input.Title)
+		input.Description = strings.TrimSpace(input.Description)
+		if input.Title == "" || len(input.Title) > 256 || input.Description == "" || !shaPattern.MatchString(input.BaseSHA) {
+			writeJSON(w, 400, map[string]string{"error": "expected title, description and an immutable base_sha"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		receipt, err := (postgres.Tasks{DB: db, TeamAccess: true}).Create(ctx, project, s.UserID, "owner-ui/manual/"+key, task.Intake{
+			Title: input.Title, Description: input.Description, BaseSHA: strings.ToLower(input.BaseSHA),
+		})
+		switch {
+		case err == nil:
+			writeJSON(w, 202, receipt)
+		case errors.Is(err, postgres.ErrForbidden), errors.Is(err, task.ErrProjectUnavailable), errors.Is(err, gorm.ErrRecordNotFound):
+			writeJSON(w, 404, map[string]string{"error": "project unavailable"})
+		case errors.Is(err, task.ErrKeyConflict):
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, 503, map[string]string{"error": "task intake unavailable"})
+		}
+	}))
 	mux.HandleFunc("POST /v1/ui/onboarding/organizations", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		var input struct {
 			Name string `json:"name"`

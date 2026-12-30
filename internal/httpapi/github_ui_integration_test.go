@@ -331,6 +331,9 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	assertCode(mutation("onboarding/projects", fmt.Sprintf(`{"org_id":%q,"name":"Forbidden"}`, foreignOrg), "foreign-project"), 403)
 	assertCode(mutation("onboarding/repository", fmt.Sprintf(`{"project_id":%q,"repository_id":701}`, foreignProject), "foreign-link"), 403)
 	assertCode(mutation("onboarding/active-project", fmt.Sprintf(`{"project_id":%q}`, foreignProject), ""), 403)
+	manualBody := fmt.Sprintf(`{"title":"Manual fixture","description":"Inspect local behavior","base_sha":%q}`, strings.Repeat("A", 40))
+	assertCode(mutation("workspace/projects/"+foreignProject+"/tasks", manualBody, "foreign-manual"), 404)
+
 	if err := db.Exec("INSERT INTO organization_members(org_id,user_id,role) VALUES(?,?,'admin');", foreignOrg, current.UserID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -386,6 +389,21 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err := db.Table("tasks").Count(&count).Error; err != nil || count != 1 {
 		t.Fatal("duplicate task or unsolicited dispatch")
 	}
+	manualPath := "workspace/projects/" + project + "/tasks"
+	assertCode(perform("POST", "/v1/ui/"+manualPath, manualBody, "", "manual", owner), 403)
+	assertCode(mutation(manualPath, manualBody, ""), 400)
+	assertCode(mutation(manualPath, strings.Replace(manualBody, "{", `{"runtime":"opencode",`, 1), "manual"), 400)
+	manual := mutation(manualPath, manualBody, "manual")
+	assertCode(manual, 202)
+	manualReplay := mutation(manualPath, manualBody, "manual")
+	assertCode(manualReplay, 202)
+	if !bytes.Equal(manual.Body.Bytes(), manualReplay.Body.Bytes()) {
+		t.Fatal("manual task replay changed receipt")
+	}
+	assertCode(mutation(manualPath, strings.Replace(manualBody, "Manual fixture", "Changed title", 1), "manual"), 409)
+	if err := db.Table("tasks").Where("project_id=? AND source='manual' AND request_key='owner-ui/manual/manual'", project).Count(&count).Error; err != nil || count != 1 {
+		t.Fatal("manual intake must create exactly one task in the requested project", err)
+	}
 	var credential []byte
 	if err := db.Table("owner_github_credentials").Select("token").Row().Scan(&credential); err != nil || bytes.Contains(credential, []byte("offline-owner-token")) {
 		t.Fatal("provider credential not encrypted")
@@ -403,6 +421,7 @@ func TestGitHubOwnerOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCode(mutation("onboarding/repository", linkBody, "public-link"), 403)
+	assertCode(mutation(manualPath, manualBody, "manual"), 404)
 	if err := db.Exec("UPDATE project_members SET role='project_lead' WHERE project_id=? AND user_id=?", project, current.UserID).Error; err != nil {
 		t.Fatal(err)
 	}
