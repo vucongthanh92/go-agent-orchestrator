@@ -10,7 +10,20 @@ type Connection = {
   available: boolean
   checked_at: string
 }
-type Status = { connections: Connection[]; jira_configured: boolean }
+type SyncStatus = {
+  provider: Provider
+  periodic: boolean
+  pending: boolean
+  running: boolean
+  last_result: '' | 'progress' | 'complete' | 'unavailable'
+  last_checked_at: string | null
+}
+type Status = {
+  connections: Connection[]
+  jira_configured: boolean
+  sync_enabled: boolean
+  sync: SyncStatus[] | null
+}
 type Props = { project: string; csrf: string; disabled: boolean }
 type Pending = { provider: Provider; payload: Record<string, string | number>; key: string }
 
@@ -53,6 +66,38 @@ export function TaskSources({ project, csrf, disabled }: Props) {
     }
   }, [path])
 
+  const syncEnabled = status?.sync_enabled ?? false
+  useEffect(() => {
+    if (!syncEnabled || busy) return
+    let mounted = true
+    const timer = window.setInterval(() => {
+      void workspaceRequest<Status>(path)
+        .then((result) => {
+          if (mounted) setStatus(result)
+        })
+        .catch(() => {
+          if (mounted) setError('Source status could not be refreshed.')
+        })
+    }, 5000)
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+    }
+  }, [path, syncEnabled, busy])
+
+  async function sync(provider: Provider, payload: { run: true } | { periodic: boolean }) {
+    setBusy(true)
+    setError('')
+    try {
+      await workspaceRequest(`${path}/${provider}/sync`, mutation(csrf, payload))
+      setStatus(await workspaceRequest<Status>(path))
+    } catch {
+      setError('Sync request could not be confirmed. Reload Workspace to see its status.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function submit(provider: Provider, check: boolean) {
     setBusy(true)
     setError('')
@@ -93,6 +138,7 @@ export function TaskSources({ project, csrf, disabled }: Props) {
       {status &&
         providers.map(({ id, label }) => {
           const connection = status.connections.find((row) => row.provider === id)
+          const syncStatus = status.sync?.find((row) => row.provider === id)
           const canConfigure = id === 'github' || (status.jira_configured && validJira)
           return (
             <section key={id}>
@@ -147,6 +193,43 @@ export function TaskSources({ project, csrf, disabled }: Props) {
                 >
                   {`Recheck ${label}`}
                 </button>
+              )}
+              {connection && syncEnabled && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy || disabled || syncStatus?.running || syncStatus?.pending}
+                    onClick={() => void sync(id, { run: true })}
+                  >
+                    {`Sync ${label} now`}
+                  </button>
+                  <label className={styles.confirm}>
+                    <input
+                      type="checkbox"
+                      checked={syncStatus?.periodic ?? false}
+                      disabled={busy || disabled}
+                      onChange={(event) => void sync(id, { periodic: event.target.checked })}
+                    />
+                    {`Sync ${label} periodically`}
+                  </label>
+                  {syncStatus && (
+                    <p role="status">
+                      {syncStatus.running
+                        ? 'Sync running'
+                        : syncStatus.last_result === 'unavailable'
+                          ? 'Sync unavailable · retry scheduled'
+                          : syncStatus.pending
+                            ? 'Sync queued'
+                            : syncStatus.last_result === 'progress'
+                              ? 'Sync checkpoint saved'
+                              : syncStatus.last_result === 'complete'
+                                ? 'Sync complete'
+                                : 'Sync scheduled'}
+                      {syncStatus.last_checked_at &&
+                        ` · Last attempt ${new Date(syncStatus.last_checked_at).toLocaleString()}`}
+                    </p>
+                  )}
+                </>
               )}
             </section>
           )

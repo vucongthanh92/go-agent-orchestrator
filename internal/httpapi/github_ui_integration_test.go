@@ -260,7 +260,7 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader, PublishGrants: publishVerifier, JiraConnections: jiraConnections})
+	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader, PublishGrants: publishVerifier, JiraConnections: jiraConnections, SourceSync: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,6 +714,13 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err := db.Table("quota_accounts").Select("limit_units").Where("project_id=? AND user_id=?", project, current.UserID).Row().Scan(&budget); err != nil || budget != 0 {
 		t.Fatal("onboarding granted a dispatch budget")
 	}
+	syncPath := "workspace/projects/" + project + "/task-sources/github/sync"
+	assertCode(perform("POST", "/v1/ui/"+syncPath, `{"run":true}`, "", "", owner), 403)
+	assertCode(mutation(privateSourcesPath+"/github/sync", `{"run":true}`, ""), 403)
+	assertCode(mutation(syncPath, `{"run":true}`, ""), 202)
+	assertCode(mutation(syncPath, `{"run":true}`, ""), 202)
+	testTaskSourceSyncResume(t, db, dsn, store, project, current.UserID, source.ID)
+
 	if err := db.Exec("UPDATE owner_github_credentials SET expires_at=clock_timestamp()-interval '1 second'").Error; err != nil {
 		t.Fatal(err)
 	}

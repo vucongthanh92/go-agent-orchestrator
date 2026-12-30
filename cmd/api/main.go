@@ -17,6 +17,7 @@ import (
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
 	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/integration/jira"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/sourcesync"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
 	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
@@ -78,7 +79,8 @@ func run(ctx context.Context) error {
 				return vaultErr
 			}
 			callback := "http://127.0.0.1:8080/v1/ui/auth/github/callback"
-			githubUI := httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}}
+			login := gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}
+			githubUI := httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: login, SourceSync: true}
 			var reader *gh.RepositoryReader
 			if appID, keyFile := os.Getenv("GAO_GITHUB_READ_APP_CLIENT_ID"), os.Getenv("GAO_GITHUB_READ_APP_KEY_FILE"); appID != "" || keyFile != "" {
 				key, keyErr := loadGitHubAppKey(keyFile)
@@ -102,6 +104,7 @@ func run(ctx context.Context) error {
 				}
 				githubUI.PublishGrants = verifier
 			}
+			var jiraConnections *jira.Connections
 			if credentialFile := os.Getenv("GAO_JIRA_CONNECTIONS_FILE"); credentialFile != "" {
 				data, fileErr := loadPrivateConfig(credentialFile, 64<<10)
 				if fileErr != nil {
@@ -111,9 +114,20 @@ func run(ctx context.Context) error {
 				if connectionErr != nil {
 					return connectionErr
 				}
+				jiraConnections = connections
 				githubUI.JiraConnections = connections
 			}
 			local, localErr = httpapi.NewGitHubUI(db, githubUI)
+			if localErr == nil {
+				syncCtx, stopSync := context.WithCancel(ctx)
+				syncDone := make(chan struct{})
+				defer func() { stopSync(); <-syncDone }()
+				service := sourcesync.Service{Store: postgres.GitHubOwner{DB: db, Vault: vault}, GitHub: login, ReadApp: reader, Jira: jiraConnections}
+				go func() {
+					defer close(syncDone)
+					service.Run(syncCtx)
+				}()
+			}
 		} else {
 			local, localErr = httpapi.NewLocalUI(db, config)
 		}

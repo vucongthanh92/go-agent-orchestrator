@@ -32,10 +32,14 @@ func (s GitHubOwner) SaveTaskSourceConnection(ctx context.Context, project, user
 	_, err := s.mutate(ctx, user, key, intent, func(tx *gorm.DB) error {
 		return s.confirmTaskSourceBinding(ctx, tx, project, user, binding)
 	}, func(tx *gorm.DB) (string, error) {
-		return project, tx.Exec(`INSERT INTO task_source_connections(project_id, provider, cloud_id, external_id, available)
+		if err := tx.Exec(`INSERT INTO task_source_connections(project_id, provider, cloud_id, external_id, available)
 			VALUES (?,?,?,?,true) ON CONFLICT (project_id,provider) DO UPDATE SET cloud_id=excluded.cloud_id,
 			external_id=excluded.external_id, available=true, checked_at=clock_timestamp(),
-			revision=task_source_connections.revision+1`, project, connection.Provider, connection.CloudID, connection.ExternalID).Error
+			revision=task_source_connections.revision+1`, project, connection.Provider, connection.CloudID, connection.ExternalID).Error; err != nil {
+			return "", err
+		}
+		return project, tx.Exec(`DELETE FROM task_source_sync WHERE project_id=? AND provider=?
+			AND (cloud_id<>? OR external_id<>?)`, project, connection.Provider, connection.CloudID, connection.ExternalID).Error
 	})
 	return err
 }

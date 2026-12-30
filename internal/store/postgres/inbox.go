@@ -92,32 +92,36 @@ func (s Incoming) Receive(ctx context.Context, sourceID, deliveryID, digest stri
 		if change == nil {
 			return nil
 		}
-		revision, raw := change.Snapshot()
-		var item inbox.Item
-		err = tx.Table("inbox_items").Where("source_id=? AND external_id=?", sourceID, change.ExternalID).Take(&item).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			item = inbox.Item{SourceID: sourceID, ExternalID: change.ExternalID, Revision: revision, UpdatedAt: change.UpdatedAt}
-			if err := tx.Table("inbox_items").Omit("id", "snapshot").Create(&item).Error; err != nil {
-				return err
-			}
-			// GORM does not infer defaults for an explicitly omitted string UUID.
-			if err := tx.Table("inbox_items").Where("source_id=? AND external_id=?", sourceID, change.ExternalID).Take(&item).Error; err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		}
-		if err := tx.Table("inbox_revisions").Clauses(clause.OnConflict{DoNothing: true}).Create(map[string]any{"item_id": item.ID, "revision": revision, "snapshot": gorm.Expr("?::jsonb", string(raw)), "updated_at": change.UpdatedAt}).Error; err != nil {
-			return err
-		}
-		switch {
-		case change.UpdatedAt.After(item.UpdatedAt):
-			return tx.Table("inbox_items").Where("id=?", item.ID).Updates(map[string]any{"revision": revision, "updated_at": change.UpdatedAt, "needs_sync": false}).Error
-		case change.UpdatedAt.Equal(item.UpdatedAt) && revision != item.Revision:
-			return tx.Table("inbox_items").Where("id=?", item.ID).Update("needs_sync", true).Error
-		}
-		return nil
+		return applyInboxChange(tx, sourceID, *change)
 	})
+}
+
+func applyInboxChange(tx *gorm.DB, sourceID string, change inbox.Change) error {
+	revision, raw := change.Snapshot()
+	var item inbox.Item
+	err := tx.Table("inbox_items").Where("source_id=? AND external_id=?", sourceID, change.ExternalID).Take(&item).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		item = inbox.Item{SourceID: sourceID, ExternalID: change.ExternalID, Revision: revision, UpdatedAt: change.UpdatedAt}
+		if err := tx.Table("inbox_items").Omit("id", "snapshot").Create(&item).Error; err != nil {
+			return err
+		}
+		// GORM does not infer defaults for an explicitly omitted string UUID.
+		if err := tx.Table("inbox_items").Where("source_id=? AND external_id=?", sourceID, change.ExternalID).Take(&item).Error; err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	if err := tx.Table("inbox_revisions").Clauses(clause.OnConflict{DoNothing: true}).Create(map[string]any{"item_id": item.ID, "revision": revision, "snapshot": gorm.Expr("?::jsonb", string(raw)), "updated_at": change.UpdatedAt}).Error; err != nil {
+		return err
+	}
+	switch {
+	case change.UpdatedAt.After(item.UpdatedAt):
+		return tx.Table("inbox_items").Where("id=?", item.ID).Updates(map[string]any{"revision": revision, "updated_at": change.UpdatedAt, "needs_sync": false}).Error
+	case change.UpdatedAt.Equal(item.UpdatedAt) && revision != item.Revision:
+		return tx.Table("inbox_items").Where("id=?", item.ID).Update("needs_sync", true).Error
+	}
+	return nil
 }
 
 func (s Tasks) Inbox(ctx context.Context, project, owner, before string) ([]inbox.Item, error) {

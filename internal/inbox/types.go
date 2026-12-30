@@ -36,17 +36,24 @@ func (s Source) Validate() error {
 	if !uuid.MatchString(s.ID) || !uuid.MatchString(s.ProjectID) || !uuid.MatchString(s.OwnerID) || !digits.MatchString(s.ContainerID) {
 		return ErrPayload
 	}
-	u, err := url.Parse(s.Origin)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || u.Port() != "" {
+	if !ValidSourceOrigin(s.Provider, s.Origin) {
 		return ErrPayload
 	}
-	if s.Provider == "github" && s.Origin == "https://github.com" {
-		return nil
+	return nil
+}
+
+func ValidSourceOrigin(provider, origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || u.Port() != "" {
+		return false
 	}
-	if s.Provider == "jira" && strings.HasSuffix(u.Hostname(), ".atlassian.net") && u.Host == strings.ToLower(u.Host) {
-		return nil
+	if provider == "github" && origin == "https://github.com" {
+		return true
 	}
-	return ErrPayload
+	if provider == "jira" && strings.HasSuffix(u.Hostname(), ".atlassian.net") && u.Host == strings.ToLower(u.Host) {
+		return true
+	}
+	return false
 }
 
 type Change struct {

@@ -133,9 +133,36 @@ with the same Compose project. For a standalone API, point
 See the [Atlassian scoped token guide](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/)
 and [Jira project API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/).
 
-Source connection checks do not register webhooks or import tickets. Existing
-signed webhook setup and Inbox conversion continue to use their existing
-configuration. Source synchronization and backfill remain a separate L2
-slice. The appliance worker remains handoff-only.
+Source connection checks leave webhook registration and ticket import to their
+own controls. Existing signed webhook setup and Inbox conversion continue to
+use their existing configuration.
+
+## Sync connected sources (#88)
+
+In Workspace, choose **Sync GitHub Issues now** or **Sync Jira Cloud now**
+to queue a sweep. To opt a source into a sweep every 15 minutes after the
+previous one completes, enable the corresponding periodic sync checkbox.
+Workspace shows the queue, checkpoint, completion or retry status and the last
+attempt time. Synced issues appear in Inbox. Create tasks explicitly from the
+revision you want to accept. The appliance worker stays handoff-only.
+
+- GitHub reads bounded batches in issue-number order up to a ceiling observed
+  at the start of the sweep. It skips pull requests and missing numbers.
+  Jira uses a project-filtered search and saves the provider continuation
+  token. An invalid saved Jira token restarts the sweep safely.
+- PostgreSQL commits Inbox revisions together with the cursor. A failure
+  leaves the previous checkpoint intact. After an interrupted process,
+  another process can resume after the one-minute lease expires. The service
+  honors provider retry delays and replays completed revisions idempotently.
+- When the project, provider and canonical source target match, sync and
+  signed webhooks share the same Inbox identity. Stale updates retain the
+  current revision. Equal-time conflicting updates require reconciliation.
+  Closed issues are imported with their provider state. Missing or
+  inaccessible issues never produce a deletion.
+- Sweeps revisit the source to pick up edits. For large GitHub repositories,
+  a full sweep can span multiple batches and provider rate limits.
+
+See [GitHub Issues REST endpoints](https://docs.github.com/en/rest/issues/issues)
+and [Jira enhanced issue search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/).
 
 Plans and milestones are tracked in the [GitHub Wiki](https://github.com/vucongthanh92/go-agent-orchestrator/wiki).

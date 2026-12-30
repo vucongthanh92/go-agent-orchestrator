@@ -31,7 +31,15 @@ func registerTaskSourceRoutes(mux *http.ServeMux, cfg GitHubUIConfig, store post
 			fail(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"connections": connections, "jira_configured": cfg.JiraConnections != nil})
+		var syncStatuses []postgres.TaskSourceSyncStatus
+		if cfg.SourceSync {
+			syncStatuses, err = store.TaskSourceSyncStatuses(r.Context(), project, s.UserID)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]any{"connections": connections, "jira_configured": cfg.JiraConnections != nil, "sync_enabled": cfg.SourceSync, "sync": syncStatuses})
 	}))
 	mutation := func(check bool) http.HandlerFunc {
 		return protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
@@ -99,6 +107,32 @@ func registerTaskSourceRoutes(mux *http.ServeMux, cfg GitHubUIConfig, store post
 	}
 	mux.HandleFunc("POST "+path+"/{provider}", mutation(false))
 	mux.HandleFunc("POST "+path+"/{provider}/check", mutation(true))
+	if cfg.SourceSync {
+		mux.HandleFunc("POST "+path+"/{provider}/sync", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+			project, provider := r.PathValue("project_id"), r.PathValue("provider")
+			var input struct {
+				Run      bool  `json:"run"`
+				Periodic *bool `json:"periodic"`
+			}
+			if !decodeUI(w, r, &input) {
+				return
+			}
+			if !uuidPattern.MatchString(project) || (provider != "github" && provider != "jira") || (!input.Run && input.Periodic == nil) {
+				writeJSON(w, 400, map[string]string{"error": "project, source provider and sync action required"})
+				return
+			}
+			if err := store.ControlTaskSourceSync(r.Context(), project, s.UserID, provider, input.Run, input.Periodic); err != nil {
+				if errors.Is(err, postgres.ErrOnboarding) {
+					writeJSON(w, 404, map[string]string{"error": "source not configured"})
+					return
+				}
+				fail(w, err)
+				return
+			}
+			writeJSON(w, 202, map[string]string{"status": "accepted"})
+		}))
+	}
+
 }
 
 func verifyTaskSource(ctx context.Context, cfg GitHubUIConfig, store postgres.GitHubOwner, user string, binding postgres.ManualTaskRepository, connection postgres.TaskSourceConnection) error {

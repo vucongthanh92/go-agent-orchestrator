@@ -294,3 +294,12 @@ và Mobile bằng GitHub fixture.
 - Bài tập → mở hai project và so sánh kết quả sau khi kết nối một nguồn.
 - Kiểm tra → nguồn đã lưu chỉ hiện ở project tương ứng. Sau một lần kiểm tra
   không thành công, trạng thái chuyển sang **Unavailable** và giờ kiểm tra đổi.
+
+### Đồng bộ nguồn và cập nhật trạng thái
+
+- Khái niệm → nút gửi một yêu cầu vào hàng đợi. Polling đọc lại trạng thái đã
+  lưu để phát hiện lần đồng bộ đã hoàn tất hay đang chờ thử lại.
+- File → `web/src/features/onboarding/TaskSources.tsx`.
+- Bài tập → bấm **Sync GitHub Issues now** rồi bật/tắt lịch Jira.
+- Kiểm tra → nút đồng bộ báo đang chờ, lịch theo từng nguồn và trạng thái được
+  lấy lại từ API khi đổi project.

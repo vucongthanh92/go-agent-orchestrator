@@ -96,7 +96,7 @@ func (r *repositoryApp) open(ctx context.Context, installationID, repositoryID i
 	}
 	endpoint := fmt.Sprintf("https://api.github.com/app/installations/%d/access_tokens", installationID)
 	if err := r.http.doRequest(ctx, http.MethodPost, endpoint, jwt, "application/json", bytes.NewReader(body), http.StatusCreated, &grant); err != nil {
-		return PublicRepository{}, "", errRepositoryApp
+		return PublicRepository{}, "", errors.Join(errRepositoryApp, err)
 	}
 	if grant.Token == "" || !grant.Expires.After(time.Now()) {
 		return PublicRepository{}, "", errRepositoryApp
@@ -119,7 +119,10 @@ func (r *repositoryApp) open(ctx context.Context, installationID, repositoryID i
 		Repositories []PublicRepository `json:"repositories"`
 	}
 	err = r.http.request(ctx, http.MethodGet, "https://api.github.com/installation/repositories?per_page=2", grant.Token, nil, &scope)
-	if err != nil || scope.Total != 1 || len(scope.Repositories) != 1 {
+	if err != nil {
+		return PublicRepository{}, "", errors.Join(errRepositoryApp, err)
+	}
+	if scope.Total != 1 || len(scope.Repositories) != 1 {
 		return PublicRepository{}, "", errRepositoryApp
 	}
 	repo := scope.Repositories[0]

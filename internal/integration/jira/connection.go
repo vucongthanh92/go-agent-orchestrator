@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
 )
 
 var ErrConnection = errors.New("Jira Cloud connection unavailable")
@@ -101,6 +103,12 @@ func (c *Connections) get(ctx context.Context, endpoint string, credential cloud
 		return ErrConnection
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "" && res.StatusCode >= 400 {
+		return inbox.ProviderRetry(res.Header, time.Now())
+	}
+	if res.StatusCode == http.StatusBadRequest && req.URL.Query().Has("nextPageToken") {
+		return &inbox.SyncError{ResetCursor: true}
+	}
 	if res.StatusCode != http.StatusOK {
 		return ErrConnection
 	}

@@ -43,6 +43,7 @@ type GitHubPublishGrantVerifier interface {
 }
 
 type GitHubUIConfig struct {
+	SourceSync      bool
 	JiraConnections JiraSourceVerifier
 	PublishGrants   GitHubPublishGrantVerifier
 	RepositoryRead  GitHubRepositoryReader
