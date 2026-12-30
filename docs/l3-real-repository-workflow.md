@@ -201,8 +201,8 @@ Run status and Workspace history show `fixture`, `repository` or `handoff`.
 `repository` means that the run is bound to a profile. The appliance worker
 still hands every run to a person.
 
-The verifier image digest joins the profile in slice 3, when a general verifier
-exists. Until then a profile alone cannot start execution.
+A profile alone cannot start execution. For the offline verifier, set the optional
+verifier image ID as described in slice 3.
 
 Run the offline database test with a disposable schema:
 
@@ -214,8 +214,8 @@ TEST_CASE=execution-profile TEST_DATABASE_URL='your-local-test-connection' \
 ## Slice 2: trusted checkout (#96)
 
 `internal/checkout` exports the base commit of one run for later sandbox work.
-No binary calls it yet. Slice 3 is its first user, and the appliance worker
-stays handoff-only.
+The offline verifier accepts this export as input. The appliance worker stays
+handoff-only.
 
 1. The run's own policy version supplies the profile. Checkout refuses a run
    that has no profile, is stopped or cancelled, or is bound to an older policy.
@@ -254,6 +254,37 @@ role and access checks:
 ```sh
 TEST_CASE=checkout TEST_DATABASE_URL='your-local-test-connection' \
   TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
+
+## Slice 3: offline Go verifier (#98)
+
+Set **Verifier image ID** on the owner-approved execution profile to the
+`sha256:` ID of a locally available verifier image built from
+`deployments/verifier.Dockerfile`. Earlier profiles remain valid for handoff
+and checkout. The verifier requires an image pin and checks the actual Go
+version before running a check.
+
+`goverify.Preparer` uses an absolute path to a trusted Go binary and an
+operator-provisioned local Go proxy mirror. Only the pinned checkout's
+`go.mod` and `go.sum` go into dependency preparation. The preparer verifies
+available modules with the Go tool, rejects replacement directives and
+refuses changes to either manifest. It binds the dependency digest to the
+checkout and profile. The mirror currently needs the artifacts named by the
+requested checksums, including historical entries in `go.sum`. This slice
+does not provision the mirror over the network.
+
+`goverify.Verifier` runs the approved argument lists in disposable
+RunnerManager containers with networking disabled. The local proxy snapshot
+is read from inside the sandbox. Checks distinguish test failures, build
+failures, missing dependencies and timeouts. An unconfirmed stop remains a
+RunnerManager quarantine. This slice validates the offline component
+contracts, and appliance execution remains handoff-only.
+
+To run the isolated acceptance test using a cached image:
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  go test -race ./internal/goverify -count=1 -v
 ```
 
 ## Owner decisions

@@ -19,23 +19,25 @@ var ErrInvalidProfile = errors.New("invalid execution profile")
 const schemaVersion = 1
 
 var (
-	goVersion  = regexp.MustCompile(`^1\.[0-9]{2}\.[0-9]{1,2}$`)
-	goPackage  = regexp.MustCompile(`^\.(/[A-Za-z0-9_.-]+)*$`)
-	countFlag  = regexp.MustCompile(`^-count=[1-9][0-9]?$`)
-	tagsFlag   = regexp.MustCompile(`^-tags=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*$`)
-	runFlag    = regexp.MustCompile(`^-run=[A-Za-z0-9_^$|()/.*+-]{1,128}$`)
-	cleanPath  = regexp.MustCompile(`^[A-Za-z0-9_@+. /-]{1,200}$`)
-	secretFile = regexp.MustCompile(`(?i)^(\.env(\..*)?|\.netrc|\.npmrc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx))$`)
+	imageDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+	goVersion   = regexp.MustCompile(`^1\.[0-9]{2}\.[0-9]{1,2}$`)
+	goPackage   = regexp.MustCompile(`^\.(/[A-Za-z0-9_.-]+)*$`)
+	countFlag   = regexp.MustCompile(`^-count=[1-9][0-9]?$`)
+	tagsFlag    = regexp.MustCompile(`^-tags=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*$`)
+	runFlag     = regexp.MustCompile(`^-run=[A-Za-z0-9_^$|()/.*+-]{1,128}$`)
+	cleanPath   = regexp.MustCompile(`^[A-Za-z0-9_@+. /-]{1,200}$`)
+	secretFile  = regexp.MustCompile(`(?i)^(\.env(\..*)?|\.netrc|\.npmrc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx))$`)
 )
 
 // Settings are chosen by the owner.
 type Settings struct {
-	GoVersion    string     `json:"go_version"`
-	ModuleDir    string     `json:"module_dir"`
-	Checks       [][]string `json:"checks"`
-	AllowedPaths []string   `json:"allowed_paths"`
-	DeniedPaths  []string   `json:"denied_paths"`
-	Limits       Limits     `json:"limits"`
+	VerifierImage string     `json:"verifier_image,omitempty"`
+	GoVersion     string     `json:"go_version"`
+	ModuleDir     string     `json:"module_dir"`
+	Checks        [][]string `json:"checks"`
+	AllowedPaths  []string   `json:"allowed_paths"`
+	DeniedPaths   []string   `json:"denied_paths"`
+	Limits        Limits     `json:"limits"`
 }
 
 // Limits are owner maximums. Checkout also applies the current sandbox bounds,
@@ -109,6 +111,9 @@ func Protected(name string) bool {
 func (p Profile) validate() error {
 	if p.SchemaVersion != schemaVersion || p.RepositoryID <= 0 || strings.TrimSpace(p.TargetBranch) == "" {
 		return invalid("linked repository and target branch required")
+	}
+	if p.VerifierImage != "" && !imageDigest.MatchString(p.VerifierImage) {
+		return invalid("verifier image must be a local SHA-256 image ID")
 	}
 	if !goVersion.MatchString(p.GoVersion) {
 		return invalid("use a full Go version such as 1.27.5")

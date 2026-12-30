@@ -205,6 +205,12 @@ func blobSHA(content []byte) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
+// VerifyDigest checks that the exported files still match the checkout snapshot.
+func (w Workspace) VerifyDigest() bool {
+	sum, err := w.digest()
+	return err == nil && sum == w.Digest
+}
+
 func (w Workspace) digest() (string, error) {
 	files := make(map[string]string, len(w.Files))
 	for name, content := range w.Files {
