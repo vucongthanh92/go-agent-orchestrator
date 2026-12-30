@@ -1,8 +1,8 @@
 # L3 real repository workflow
 
 **Status:** in progress. The owner approved starting this plan on 2026-12-30.
-Slice 1 (#94) is implemented and described below. Later slices are not
-implemented unless they are listed under the baseline.
+Slices 1 (#94) and 2 (#96) are implemented and described below. Later slices
+are not implemented unless they are listed under the baseline.
 Progress is tracked in the
 [L3 Wiki plan](https://github.com/vucongthanh92/go-agent-orchestrator/wiki/L3-Real-Repository-Workflow).
 Release scope and phase gates come from the
@@ -208,6 +208,51 @@ Run the offline database test with a disposable schema:
 
 ```sh
 TEST_CASE=execution-profile TEST_DATABASE_URL='your-local-test-connection' \
+  TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
+
+## Slice 2: trusted checkout (#96)
+
+`internal/checkout` exports the base commit of one run for later sandbox work.
+No binary calls it yet. Slice 3 is its first user, and the appliance worker
+stays handoff-only.
+
+1. The run's own policy version supplies the profile. Checkout refuses a run
+   that has no profile, is stopped or cancelled, or is bound to an older policy.
+2. The project's read App installation gives access. A public repository linked
+   without an App uses the owner's GitHub sign-in. One never replaces the other.
+3. The commit must be reachable from the target branch, and GitHub must return
+   the same commit and tree IDs.
+4. The full file list is checked before any file is downloaded.
+5. One archive is downloaded. The GitHub token goes to `api.github.com` only,
+   and the redirect must lead to `codeload.github.com`.
+6. Every file must match its Git object ID. A missing, extra or changed file
+   refuses the whole export.
+7. Run, policy and project access are read again before the result is returned.
+
+The result has regular files, the names of executable files, omitted links and
+a SHA-256 digest. It stays in memory and has no `.git` directory or GitHub token.
+
+| Content | Result |
+| --- | --- |
+| Submodule or Git LFS pointer | Refused |
+| Link that leaves the repository | Refused |
+| Link inside the repository | Listed, not exported |
+| Path that the sandbox forbids, such as `.env`, `credentials` or `auth.json` | Refused, also when it is a harmless directory name |
+| File changed by `export-ignore`, `export-subst` or line-ending attributes | Refused |
+| More files or bytes than the limit | Refused |
+
+Each refusal names the path or limit. Checkout uses the smaller of the profile
+limit and the sandbox bound. The sandbox accepts 8 MiB of input and 2048 files
+and directories together, so a higher profile value has no effect yet. The
+suggested byte limit is now 8 MiB. Slice 3 measures real repositories before
+any bound changes.
+
+Unit tests use a fake GitHub transport. The database test covers run, policy,
+role and access checks:
+
+```sh
+TEST_CASE=checkout TEST_DATABASE_URL='your-local-test-connection' \
   TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
 ```
 

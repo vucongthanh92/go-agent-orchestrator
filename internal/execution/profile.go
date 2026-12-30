@@ -38,7 +38,8 @@ type Settings struct {
 	Limits       Limits     `json:"limits"`
 }
 
-// Limits stay within what the current sandbox accepts.
+// Limits are owner maximums. Checkout also applies the current sandbox bounds,
+// which can be lower for files and bytes.
 type Limits struct {
 	MaxFiles            int   `json:"max_files"`
 	MaxBytes            int64 `json:"max_bytes"`
@@ -64,7 +65,7 @@ func Default() Settings {
 		Checks:       [][]string{{"go", "test", "./..."}, {"go", "test", "-race", "./..."}, {"go", "vet", "./..."}},
 		AllowedPaths: []string{"."},
 		DeniedPaths:  []string{},
-		Limits:       Limits{MaxFiles: 2000, MaxBytes: 16 << 20, CheckTimeoutSeconds: 300, MemoryMB: 1024, Processes: 128, MaxRepairs: 1},
+		Limits:       Limits{MaxFiles: 2000, MaxBytes: 8 << 20, CheckTimeoutSeconds: 300, MemoryMB: 1024, Processes: 128, MaxRepairs: 1},
 	}
 }
 
