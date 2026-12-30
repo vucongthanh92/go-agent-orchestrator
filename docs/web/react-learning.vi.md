@@ -276,3 +276,12 @@ và Mobile bằng GitHub fixture.
   còn thiếu một ID.
 - Kiểm tra → nút gửi chỉ bật khi dữ liệu hợp lệ và bạn đã xác nhận. Request
   của chế độ read app chỉ thêm ID cài đặt GitHub App.
+
+### Xác minh quyền publish trong Workspace
+
+- Khái niệm → component nhận project qua props, giữ ID nhập và xác nhận trong
+  state, rồi gửi mutation để API kiểm tra và lưu quyền.
+- File → `web/src/features/onboarding/PublishGrant.tsx`.
+- Bài tập → nhập một ID hợp lệ rồi quan sát nút gửi trước và sau khi xác nhận.
+- Kiểm tra → nút chỉ bật khi đủ dữ liệu và xác nhận. Sau khi lưu, Workspace đọc
+  lại trạng thái của project từ API.

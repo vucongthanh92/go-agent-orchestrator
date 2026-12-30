@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -29,11 +30,13 @@ import (
 )
 
 type offlineGitHub struct {
-	mu          sync.Mutex
-	verifiers   map[string]bool
-	exchanges   int
-	readMints   int
-	readFailure string
+	mu             sync.Mutex
+	verifiers      map[string]bool
+	exchanges      int
+	readMints      int
+	readFailure    string
+	publishMints   int
+	publishFailure string
 }
 
 func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -97,6 +100,52 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	case r.URL.Host == "api.github.com" && r.URL.Path == "/repos/fixture/private/compare/"+strings.Repeat("a", 40)+"...refs/heads/main" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-private-read":
 		body = fmt.Sprintf(`{"status":"ahead","merge_base_commit":{"sha":%q}}`, strings.Repeat("a", 40))
+	case r.URL.Host == "api.github.com" && (r.URL.Path == "/app/installations/92/access_tokens" || r.URL.Path == "/app/installations/93/access_tokens") && r.Method == "POST":
+		f.publishMints++
+		var requested struct {
+			Repositories []int64           `json:"repository_ids"`
+			Permissions  map[string]string `json:"permissions"`
+		}
+		var claims struct {
+			Issuer string `json:"iss"`
+		}
+		parts := strings.Split(r.Header.Get("Authorization"), ".")
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("GitHub App JWT required")
+		}
+		encodedClaims, err := base64.RawURLEncoding.DecodeString(parts[1])
+		if err != nil || json.Unmarshal(encodedClaims, &claims) != nil || claims.Issuer != "offline-publish-client" {
+			return nil, fmt.Errorf("dedicated publish app required")
+		}
+		if json.NewDecoder(r.Body).Decode(&requested) != nil || len(requested.Repositories) != 1 || len(requested.Permissions) != 2 || requested.Permissions["contents"] != "write" || requested.Permissions["pull_requests"] != "write" {
+			return nil, fmt.Errorf("unexpected publish scope")
+		}
+		repository := int64(702)
+		if r.URL.Path == "/app/installations/93/access_tokens" {
+			repository = 701
+		}
+		status = http.StatusCreated
+		expires := time.Now().Add(time.Hour)
+		permissions := `{"contents":"write","pull_requests":"write","metadata":"read"}`
+		if requested.Repositories[0] != repository || f.publishFailure == "revoked" {
+			status = http.StatusNotFound
+		}
+		switch f.publishFailure {
+		case "expired":
+			expires = time.Now().Add(-time.Second)
+		case "overbroad":
+			permissions = `{"contents":"write","pull_requests":"write","metadata":"read","administration":"write"}`
+		case "read-only":
+			permissions = `{"contents":"read","pull_requests":"write","metadata":"read"}`
+		}
+		body = fmt.Sprintf(`{"token":"offline-publish-%d","expires_at":%q,"permissions":%s}`, repository, expires.UTC().Format(time.RFC3339), permissions)
+	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-publish-702":
+		body = `{"total_count":1,"repositories":[{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}]}`
+		if f.publishFailure == "wrong-repo" {
+			body = strings.Replace(body, "702", "703", 1)
+		}
+	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-publish-701":
+		body = `{"total_count":1,"repositories":[{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}]}`
 	default:
 		return nil, fmt.Errorf("unexpected offline provider endpoint")
 	}
@@ -148,7 +197,22 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader})
+	publishKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(publishKey)})
+	if _, err := gh.NewRepositoryPublishVerifier("offline-app-client", publishPEM, reader, fake); err == nil {
+		t.Fatal("read app client ID accepted for publication")
+	}
+	if _, err := gh.NewRepositoryPublishVerifier("offline-publish-client", pemKey, reader, fake); err == nil {
+		t.Fatal("read app private key accepted for publication")
+	}
+	publishVerifier, err := gh.NewRepositoryPublishVerifier("offline-publish-client", publishPEM, reader, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader, PublishGrants: publishVerifier})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,6 +454,53 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	}
 	privateProject := extractID(mutation("onboarding/projects", fmt.Sprintf(`{"org_id":%q,"name":"Private fixture"}`, org), "create-private-project"))
 	assertCode(mutation("onboarding/repository", privateLink(privateProject), "private-link"), 200)
+	publishBody := `{"installation_id":92}`
+	publishPath := "workspace/projects/" + privateProject + "/publish-grant"
+	assertCode(perform("POST", "/v1/ui/"+publishPath, publishBody, "", "no-csrf", owner), 403)
+	assertCode(mutation("workspace/projects/"+foreignProject+"/publish-grant", publishBody, "foreign-publish"), 403)
+	assertCode(mutation(publishPath, `{"installation_id":91}`, "read-only-grant"), 400)
+	if fake.publishMints != 0 {
+		t.Fatal("unauthorized publish grant contacted GitHub")
+	}
+	assertCode(mutation("workspace/projects/"+project+"/publish-grant", publishBody, "wrong-project-publish"), 503)
+	for _, failure := range []string{"revoked", "expired", "overbroad", "wrong-repo", "read-only"} {
+		fake.publishFailure = failure
+		assertCode(mutation(publishPath, publishBody, "private-publish"), 503)
+	}
+	fake.publishFailure = ""
+	var savedGrants int64
+	if err := db.Table("github_publish_grants").Count(&savedGrants).Error; err != nil || savedGrants != 0 {
+		t.Fatal("failed verification persisted a publish grant", savedGrants, err)
+	}
+	assertCode(mutation(publishPath, publishBody, "private-publish"), 200)
+	assertCode(mutation(publishPath, publishBody, "private-publish"), 200)
+	if err := db.Table("github_publish_grants").Where("project_id=? AND installation_id=?", privateProject, 92).Count(&savedGrants).Error; err != nil || savedGrants != 1 {
+		t.Fatal("expected one grant bound to the private project", savedGrants, err)
+	}
+	for _, table := range []string{"approvals", "publication_operations"} {
+		var effects int64
+		if err := db.Table(table).Count(&effects).Error; err != nil || effects != 0 {
+			t.Fatalf("grant verification changed %s: %d, %v", table, effects, err)
+		}
+	}
+	workspace := perform("GET", "/v1/ui/onboarding", "", "", "", owner)
+	assertCode(workspace, 200)
+	var workspaceStatus struct {
+		postgres.Onboarding
+		PublishAppConfigured bool `json:"publish_app_configured"`
+	}
+	if err := json.Unmarshal(workspace.Body.Bytes(), &workspaceStatus); err != nil || !workspaceStatus.PublishAppConfigured || len(workspaceStatus.Projects) == 0 {
+		t.Fatal("expected publish app status", err)
+	}
+	for _, row := range workspaceStatus.Projects {
+		if row.PublishGrantConfigured != (row.ID == privateProject) {
+			t.Fatal("publish grant status leaked to another project")
+		}
+	}
+	if strings.Contains(workspace.Body.String(), "installation_id") || strings.Contains(workspace.Body.String(), "offline-publish-") {
+		t.Fatal("publish credentials or installation metadata returned to the browser")
+	}
+
 	privatePath := "workspace/projects/" + privateProject + "/tasks"
 	for _, failure := range []string{"revoked", "expired", "write", "wrong-repo"} {
 		fake.readFailure = failure

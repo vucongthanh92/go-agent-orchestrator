@@ -164,6 +164,11 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page
     .getByRole('combobox', { name: 'Project', exact: true })
     .selectOption({ label: latestProject })
+  await page.getByLabel('Publish app installation ID').fill('93')
+  await expect(page.getByRole('button', { name: 'Verify and save grant' })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Confirm this grant for the linked repository' }).check()
+  await page.getByRole('button', { name: 'Verify and save grant' }).click()
+  await expect(page.getByText('A grant is saved for this project.')).toBeVisible()
   await page.getByLabel('Task title', { exact: true }).fill('Verify workspace intake')
   await page.getByLabel('Task description', { exact: true }).fill('Create a handoff task.')
   await page.getByLabel('Commit SHA', { exact: true }).fill('a'.repeat(40))

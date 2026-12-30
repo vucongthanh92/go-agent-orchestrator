@@ -36,7 +36,12 @@ type GitHubRepositoryReader interface {
 	VerifyCommit(context.Context, int64, int64, string, string) error
 }
 
+type GitHubPublishGrantVerifier interface {
+	Verify(context.Context, int64, int64) error
+}
+
 type GitHubUIConfig struct {
+	PublishGrants  GitHubPublishGrantVerifier
 	RepositoryRead GitHubRepositoryReader
 	Local          LocalUIConfig
 	Callback       string
@@ -207,7 +212,10 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 			fail(w, err)
 			return
 		}
-		writeJSON(w, 200, result)
+		writeJSON(w, 200, struct {
+			postgres.Onboarding
+			PublishAppConfigured bool `json:"publish_app_configured"`
+		}{Onboarding: result, PublishAppConfigured: cfg.PublishGrants != nil})
 	}))
 	requestKey := func(w http.ResponseWriter, r *http.Request) string {
 		keys := r.Header.Values("Idempotency-Key")
@@ -492,6 +500,43 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 			return
 		}
 		writeJSON(w, 200, map[string]string{"id": id})
+	}))
+	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/publish-grant", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+		project := r.PathValue("project_id")
+		var input struct {
+			Installation int64 `json:"installation_id"`
+		}
+		if !decodeUI(w, r, &input) {
+			return
+		}
+		if !uuidPattern.MatchString(project) || input.Installation <= 0 {
+			writeJSON(w, 400, map[string]string{"error": "project and publish installation required"})
+			return
+		}
+		key := requestKey(w, r)
+		if key == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		binding, err := store.ManualTaskRepository(ctx, project, s.UserID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if input.Installation == binding.ReadInstallationID {
+			writeJSON(w, 400, map[string]string{"error": "publish installation must be separate from the read installation"})
+			return
+		}
+		if cfg.PublishGrants == nil || cfg.PublishGrants.Verify(ctx, input.Installation, binding.RepositoryID) != nil {
+			writeJSON(w, 503, map[string]string{"error": "GitHub publish grant unavailable"})
+			return
+		}
+		if err := store.SavePublishGrant(ctx, project, s.UserID, key, binding, input.Installation); err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"status": "verified"})
 	}))
 	mux.HandleFunc("POST /v1/ui/onboarding/active-project", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		var input struct {
