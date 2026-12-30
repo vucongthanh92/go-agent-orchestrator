@@ -165,4 +165,56 @@ revision you want to accept. The appliance worker stays handoff-only.
 See [GitHub Issues REST endpoints](https://docs.github.com/en/rest/issues/issues)
 and [Jira enhanced issue search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/).
 
+## L2 acceptance (#90)
+
+`TestL2WorkspaceAcceptance` signs in one owner with two organizations. Each
+organization has one project, and both projects link the same GitHub repository
+and Jira project, so every external ID collides. The test checks that:
+
+- Syncing one project leaves the other project's Inbox empty. After both sync,
+  each project has its own sources, items and revisions.
+- The active project cannot list or convert an item of the other project.
+- Four simultaneous conversions with different idempotency keys create one
+  task. The other three return HTTP 409.
+- Replay on a fresh database pool, a repeated sync and an overlapping signed
+  webhook create no task and no extra revision.
+- A later edit is visible in Inbox, cannot create a second task and leaves the
+  accepted snapshot unchanged.
+- Sync and webhooks alone create no task or run.
+
+Run it against a local test database. The script uses disposable schemas:
+
+```sh
+TEST_CASE=l2 TEST_DATABASE_URL='your-local-test-connection' \
+  TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
+
+The providers are offline fixtures. The owner runs the live checks below on the
+Docker appliance. Record the outcome in the L2 Wiki plan.
+
+### Live checks on the appliance
+
+Rebuilding from current main applies migrations 18–21 to the appliance
+database. Stop the appliance and back up both volumes first.
+
+1. Rebuild with the [same Compose project](l1-appliance.md). Confirm that the
+   container is healthy and that existing organizations and projects remain.
+2. Create a manual task from a commit on the linked target branch.
+3. Link a private repository through the read App, then verify the separate
+   publish App grant.
+4. Connect GitHub Issues, and Jira if configured. Run **Sync now** and compare
+   Inbox with the source.
+5. Accept one item. Sync again and restart the container. The item must still
+   point to the same single task.
+6. Repeat the sync in a second project and confirm that the Inboxes stay separate.
+
+### Known limitation
+
+GitHub sync skips an issue number only on HTTP 404. A deleted issue (HTTP 410),
+a transferred issue (HTTP 301), a title over 256 bytes or a body over 64 KiB
+fails the batch. The cursor stays in place, Workspace shows **Sync unavailable**
+and later issues are not imported. Title and body limits count UTF-8 bytes, so
+Vietnamese text reaches them sooner. Jira items use the same size limits. The
+offline fixtures do not cover these cases, and the owner deferred the fix.
+
 Plans and milestones are tracked in the [GitHub Wiki](https://github.com/vucongthanh92/go-agent-orchestrator/wiki).

@@ -46,7 +46,7 @@ run_case() {
       docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" \
         psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -q < "$migration"
     done
-    if [ "$pattern" != TestGitHubOwnerOffline ] && [ "$pattern" != TestGitHubOwnerExisting ]; then
+    if [ "$pattern" != TestGitHubOwnerOffline ] && [ "$pattern" != TestGitHubOwnerExisting ] && [ "$pattern" != TestL2WorkspaceAcceptance ]; then
       docker exec -i -e "PGOPTIONS=-c search_path=$schema,public" "$TEST_PG_CONTAINER" psql -X "$pg_dsn" -v ON_ERROR_STOP=1 -q < migrations/tests/run_leases_seed.sql
     fi
   fi
@@ -59,6 +59,10 @@ run_case() {
 case "${TEST_CASE:-all}" in
  quota-tail)
  run_case agent_orchestrator_test_dispatch_ DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestQuotaTailContention
+ exit ;;
+ l2)
+ run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
+ run_case agent_orchestrator_test_l2_ L2_ACCEPTANCE_TEST_DATABASE_URL ./internal/httpapi TestL2WorkspaceAcceptance
  exit ;;
  lifecycle-api)
  run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -110,7 +114,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, quota-tail, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, l2, quota-tail, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -146,3 +150,4 @@ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./intern
  run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./internal/httpapi TestGitHubOwnerExisting
  run_case agent_orchestrator_test_workspace_names_ WORKSPACE_NAMES_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceNameEditing
  run_case agent_orchestrator_test_lifecycle_ WORKSPACE_LIFECYCLE_TEST_DATABASE_URL ./internal/httpapi TestWorkspaceArchiveRestore
+ run_case agent_orchestrator_test_l2_ L2_ACCEPTANCE_TEST_DATABASE_URL ./internal/httpapi TestL2WorkspaceAcceptance
