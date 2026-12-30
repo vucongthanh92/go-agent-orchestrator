@@ -303,3 +303,13 @@ và Mobile bằng GitHub fixture.
 - Bài tập → bấm **Sync GitHub Issues now** rồi bật/tắt lịch Jira.
 - Kiểm tra → nút đồng bộ báo đang chờ, lịch theo từng nguồn và trạng thái được
   lấy lại từ API khi đổi project.
+
+### Form nhiều trường và cấu hình thực thi
+
+- Khái niệm → controlled form giữ mọi trường trong một state. Khi người dùng sửa
+  nội dung, component bỏ dấu xác nhận cũ để họ phải duyệt lại bản mới.
+- File → `web/src/features/onboarding/ExecutionProfile.tsx`.
+- Bài tập → nhập `.github` vào **Allowed paths**, lưu và đọc lý do bị từ chối. Sau
+  đó đổi thành `internal`, xác nhận rồi lưu lại.
+- Kiểm tra → server mới là nơi quyết định hợp lệ hay không. Sau khi lưu, revision
+  tăng lên. Lưu lại cùng nội dung thì revision giữ nguyên.

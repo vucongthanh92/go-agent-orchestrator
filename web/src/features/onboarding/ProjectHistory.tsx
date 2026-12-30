@@ -5,7 +5,7 @@ type History = {
   tasks: {
     id: string
     created_at: string
-    runs: { id: string; state: string; stop_reason: string }[]
+    runs: { run_id: string; state: string; stop_reason: string | null; execution?: string }[]
   }[]
   next_cursor: string
 }
@@ -47,8 +47,9 @@ export function ProjectHistory({ project }: { project: string }) {
           <p>{new Date(task.created_at).toLocaleString()}</p>
           <ul>
             {task.runs.map((run) => (
-              <li key={run.id}>
-                Run {run.id} · {run.state}
+              <li key={run.run_id}>
+                Run {run.run_id} · {run.state}
+                {run.execution ? ` · ${run.execution}` : ''}
                 {run.stop_reason ? ` · ${run.stop_reason}` : ''}
               </li>
             ))}

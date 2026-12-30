@@ -11,6 +11,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// The run's own policy version decides, so a later profile never applies to it.
+const runStatusColumns = `runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,
+	runs.base_sha, runs.candidate_sha, runs.plan_digest, runs.tests_digest,
+	policy_versions.digest AS policy_digest, runs.stop_reason,
+	CASE WHEN EXISTS (SELECT 1 FROM task_intake i WHERE i.task_id=runs.task_id AND COALESCE(i.request_payload->>'fixture_id','')<>'') THEN 'fixture'
+	WHEN policy_versions.config_json->'execution_profile' IS NOT NULL THEN 'repository' ELSE 'handoff' END AS execution`
+
 func scopedRuns(db *gorm.DB, project, owner string) *gorm.DB {
 	query := db.Table("runs").Joins("JOIN tasks ON tasks.id = runs.task_id").
 		Joins("JOIN policy_versions ON policy_versions.id=runs.policy_version_id").
@@ -27,7 +34,7 @@ func (s Tasks) RunStatus(ctx context.Context, project, owner, id string) (task.R
 	}
 	var result task.RunStatus
 	err := scopedRuns(s.DB.WithContext(ctx), project, owner).
-		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,runs.base_sha,runs.candidate_sha,runs.plan_digest,runs.tests_digest,policy_versions.digest AS policy_digest,runs.stop_reason").
+		Select(runStatusColumns).
 		Where("runs.id = ?", id).Take(&result).Error
 	return result, err
 }
@@ -47,7 +54,7 @@ func (s Tasks) TaskStatus(ctx context.Context, project, owner, id string) (task.
 	}
 	result.ID = found.ID
 	err := scopedRuns(s.DB.WithContext(ctx), project, owner).
-		Select("runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,runs.base_sha,runs.candidate_sha,runs.plan_digest,runs.tests_digest,policy_versions.digest AS policy_digest,runs.stop_reason").
+		Select(runStatusColumns).
 		Where("runs.task_id = ?", id).Order("runs.queued_at, runs.id").Scan(&result.Runs).Error
 	return result, err
 }

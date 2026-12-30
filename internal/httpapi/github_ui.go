@@ -506,6 +506,7 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		writeJSON(w, 200, map[string]string{"id": id})
 	}))
 	registerTaskSourceRoutes(mux, cfg, store, protected, requestKey, fail)
+	registerExecutionProfileRoutes(mux, store, protected, requestKey, fail)
 	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/publish-grant", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		project := r.PathValue("project_id")
 		var input struct {

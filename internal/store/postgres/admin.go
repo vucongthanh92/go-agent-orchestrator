@@ -103,41 +103,75 @@ func (s Team) SetPolicy(ctx context.Context, project, actor string, expected int
 		if err := requireLead(tx, project, actor); err != nil {
 			return err
 		}
-		var revision int64
-		if err := tx.Table("policy_versions").Select("COALESCE(MAX(revision),0)").Where("project_id=?", project).Row().Scan(&revision); err != nil {
+		policy, saved, err := latestPolicy(tx, project)
+		if err != nil {
 			return err
 		}
-		if revision != expected {
+		if policy.Revision != expected {
 			return ErrQuota
 		}
-		var publishing int64
-		if err := tx.Table("runs").Where("project_id=? AND state='PUBLISHING'", project).Count(&publishing).Error; err != nil {
+		var settings map[string]json.RawMessage
+		if err := json.Unmarshal(normalized, &settings); err != nil {
 			return err
 		}
-		if publishing > 0 {
-			return ErrQuota
+		// Team settings do not edit the owner's execution profile.
+		if profile, ok := saved[executionProfileKey]; ok {
+			settings[executionProfileKey] = profile
 		}
-		if err := tx.Exec("INSERT INTO team_audit_events(project_id,actor_id,event_type) VALUES(?::text::uuid,?::text::uuid,'PROJECT_SETTINGS_UPDATED')", project, actor).Error; err != nil {
-			return err
-		}
-		result = Policy{Revision: revision + 1, Digest: fmt.Sprintf("%x", sha256.Sum256(normalized)), Config: normalized}
-		if err := tx.Exec(`INSERT INTO policy_versions(id,project_id,revision,config_json,digest,created_by)
-		    VALUES(gen_random_uuid(),?::text::uuid,?,?::jsonb,?,?::text::uuid)`, project, result.Revision, string(normalized), result.Digest, actor).Error; err != nil {
-			return err
-		}
-		// Waiting work must be replanned. Active work receives durable cancel
-		// intent and keeps its runtime reservation until stop is confirmed.
-		return tx.Exec(`WITH invalidated AS (
-		    UPDATE runs SET
-		        state=CASE WHEN worker_id IS NULL THEN 'NEEDS_HUMAN' ELSE state END,
-		        cancel_requested_at=CASE WHEN worker_id IS NOT NULL THEN COALESCE(cancel_requested_at,clock_timestamp()) ELSE cancel_requested_at END,
-		        state_version=state_version+1,stop_reason='POLICY_CHANGED',updated_at=clock_timestamp()
-		    WHERE project_id=?::text::uuid AND state NOT IN ('MERGED','CANCELLED','FAILED','NEEDS_HUMAN')
-		    RETURNING id,state_version
-		)
-		INSERT INTO audit_events(id,run_id,actor_type,actor_id,event_type,state_version)
-		SELECT gen_random_uuid(),id,'user',?,'POLICY_INVALIDATED',state_version FROM invalidated`, project, actor).Error
+		result, err = replacePolicy(tx, project, actor, "PROJECT_SETTINGS_UPDATED", Policy{Revision: policy.Revision}, settings)
+		return err
 	})
+	return result, err
+}
+
+// replacePolicy appends a policy version and stops work bound to older ones.
+// The caller holds the project lock and has authorized the actor. A current
+// policy with a digest is returned unchanged when the content is the same.
+func replacePolicy(tx *gorm.DB, project, actor, event string, current Policy, config map[string]json.RawMessage) (Policy, error) {
+	// PostgreSQL reorders JSON keys. Decode fully so equal content has one digest.
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return Policy{}, err
+	}
+	var content map[string]any
+	if err := json.Unmarshal(raw, &content); err != nil {
+		return Policy{}, err
+	}
+	normalized, err := json.Marshal(content)
+	if err != nil {
+		return Policy{}, err
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(normalized))
+	if digest == current.Digest {
+		return current, nil
+	}
+	var publishing int64
+	if err := tx.Table("runs").Where("project_id=? AND state='PUBLISHING'", project).Count(&publishing).Error; err != nil {
+		return Policy{}, err
+	}
+	if publishing > 0 {
+		return Policy{}, ErrQuota
+	}
+	if err := tx.Exec("INSERT INTO team_audit_events(project_id,actor_id,event_type) VALUES(?::text::uuid,?::text::uuid,?)", project, actor, event).Error; err != nil {
+		return Policy{}, err
+	}
+	result := Policy{Revision: current.Revision + 1, Digest: digest, Config: normalized}
+	if err := tx.Exec(`INSERT INTO policy_versions(id,project_id,revision,config_json,digest,created_by)
+	    VALUES(gen_random_uuid(),?::text::uuid,?,?::jsonb,?,?::text::uuid)`, project, result.Revision, string(normalized), digest, actor).Error; err != nil {
+		return Policy{}, err
+	}
+	// Waiting work must be replanned. Active work receives durable cancel
+	// intent and keeps its runtime reservation until stop is confirmed.
+	err = tx.Exec(`WITH invalidated AS (
+	    UPDATE runs SET
+	        state=CASE WHEN worker_id IS NULL THEN 'NEEDS_HUMAN' ELSE state END,
+	        cancel_requested_at=CASE WHEN worker_id IS NOT NULL THEN COALESCE(cancel_requested_at,clock_timestamp()) ELSE cancel_requested_at END,
+	        state_version=state_version+1,stop_reason='POLICY_CHANGED',updated_at=clock_timestamp()
+	    WHERE project_id=?::text::uuid AND state NOT IN ('MERGED','CANCELLED','FAILED','NEEDS_HUMAN')
+	    RETURNING id,state_version
+	)
+	INSERT INTO audit_events(id,run_id,actor_type,actor_id,event_type,state_version)
+	SELECT gen_random_uuid(),id,'user',?,'POLICY_INVALIDATED',state_version FROM invalidated`, project, actor).Error
 	return result, err
 }
 

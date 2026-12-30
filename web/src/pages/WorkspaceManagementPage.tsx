@@ -13,6 +13,7 @@ import { ProjectHistory } from '../features/onboarding/ProjectHistory'
 import { EditName } from '../features/onboarding/EditName'
 import { CreateManualTask } from '../features/onboarding/CreateManualTask'
 import { CreateResource } from '../features/onboarding/CreateResource'
+import { ExecutionProfile } from '../features/onboarding/ExecutionProfile'
 import { PublishGrant } from '../features/onboarding/PublishGrant'
 import { RepositoryLink } from '../features/onboarding/RepositoryLink'
 import styles from './InboxPage.module.css'
@@ -309,6 +310,14 @@ export function WorkspaceManagementPage() {
           )}
           {selected?.enabled && selected.repository_id && !selected.archived_at && (
             <CreateManualTask
+              key={selected.id}
+              project={selected.id}
+              csrf={session.csrf_token}
+              disabled={busy || editing !== null}
+            />
+          )}
+          {selected?.enabled && selected.repository_id && !selected.archived_at && (
+            <ExecutionProfile
               key={selected.id}
               project={selected.id}
               csrf={session.csrf_token}

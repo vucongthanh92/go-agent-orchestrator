@@ -103,7 +103,7 @@ it('loads retained task/run history without any mutation', async () => {
           {
             id: 'task-1',
             created_at: '2026-12-28T00:00:00Z',
-            runs: [{ id: 'run-1', state: 'CANCELLED', stop_reason: '' }],
+            runs: [{ run_id: 'run-1', state: 'CANCELLED', stop_reason: '' }],
           },
         ],
         next_cursor: '',

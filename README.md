@@ -458,7 +458,7 @@ that a real PR was published. Application data and migration ledger are untouche
 - [Local appliance user guide](docs/local-appliance-user-guide.md) covers setup, sign-in, workspace use and restart.
 - [L1 appliance reference](docs/l1-appliance.md) describes deployment and acceptance checks.
 - [L2 workspace and connections](docs/l2-workspace-connections.md) covers repository access, task sources and sync.
-- [L3 real repository workflow](docs/l3-real-repository-workflow.md) is the proposed plan for the next milestone.
+- [L3 real repository workflow](docs/l3-real-repository-workflow.md) covers the current milestone, starting with execution profiles.
 - [L0 acceptance review](docs/l0-acceptance.md) and [issue conventions](docs/issue-conventions.md).
 - [Local Single-User v1 plan](docs/local-single-user-v1-plan.md) and [L0 stabilization evidence](docs/l0-stabilization.md).
 - [Live OpenCode workflow](docs/opencode-live-workflow.md): runtime, security, limits and native test opt-in.
