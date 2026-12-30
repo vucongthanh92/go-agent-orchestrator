@@ -56,6 +56,10 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		body = `[{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}]`
 	case r.URL.String() == "https://api.github.com/repositories/701":
 		body = `{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}`
+	case r.URL.Host == "api.github.com" && r.URL.Path == "/repos/fixture/public/compare/"+strings.Repeat("a", 40)+"...refs/heads/main":
+		body = fmt.Sprintf(`{"status":"ahead","merge_base_commit":{"sha":%q}}`, strings.Repeat("a", 40))
+	case r.URL.Host == "api.github.com" && r.URL.Path == "/repos/fixture/public/compare/"+strings.Repeat("d", 40)+"...refs/heads/main":
+		body = fmt.Sprintf(`{"status":"diverged","merge_base_commit":{"sha":%q}}`, strings.Repeat("c", 40))
 	case r.URL.String() == "https://api.github.com/repositories/702":
 		body = `{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}`
 	default:
@@ -393,6 +397,7 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	assertCode(perform("POST", "/v1/ui/"+manualPath, manualBody, "", "manual", owner), 403)
 	assertCode(mutation(manualPath, manualBody, ""), 400)
 	assertCode(mutation(manualPath, strings.Replace(manualBody, "{", `{"runtime":"opencode",`, 1), "manual"), 400)
+	assertCode(mutation(manualPath, strings.Replace(manualBody, strings.Repeat("A", 40), strings.Repeat("d", 40), 1), "manual"), 422)
 	manual := mutation(manualPath, manualBody, "manual")
 	assertCode(manual, 202)
 	manualReplay := mutation(manualPath, manualBody, "manual")

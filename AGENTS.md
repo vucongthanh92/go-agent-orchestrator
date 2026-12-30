@@ -28,6 +28,10 @@ secrets or model/provider calls from the frontend.
 
 For each task, first create a corresponding GitHub issue to track its scope and progress. Work on a dedicated branch named `issue/{id_issue}/{name_issue}`, using the issue number and a descriptive name. If issue creation is blocked, stop before making task changes and report the blocker. Link related pull requests to the issue and keep its progress current.
 
+Keep milestone plans, large stories and multi-slice implementation plans in the
+GitHub Wiki. Link their tracking issues and PRs, and update scope, progress and
+acceptance evidence as each slice lands.
+
 Use `[Document]` + `documentation` for plans/design/progress, `[Bug]` + `bug`
 for defects/investigations, and `[Feature]` + `enhancement` for implementation.
 Use the repository issue templates and [issue conventions](docs/issue-conventions.md).

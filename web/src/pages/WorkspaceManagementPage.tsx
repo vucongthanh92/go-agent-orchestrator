@@ -10,6 +10,7 @@ import {
 import { LifecycleControl } from '../features/onboarding/LifecycleControl'
 import { ProjectHistory } from '../features/onboarding/ProjectHistory'
 import { EditName } from '../features/onboarding/EditName'
+import { CreateManualTask } from '../features/onboarding/CreateManualTask'
 import { CreateResource } from '../features/onboarding/CreateResource'
 import { RepositoryLink } from '../features/onboarding/RepositoryLink'
 import styles from './InboxPage.module.css'
@@ -303,6 +304,14 @@ export function WorkspaceManagementPage() {
                 />
               )}
             </div>
+          )}
+          {selected?.enabled && selected.repository_id && !selected.archived_at && (
+            <CreateManualTask
+              key={selected.id}
+              project={selected.id}
+              csrf={session.csrf_token}
+              disabled={busy || editing !== null}
+            />
           )}
           {selected && <ProjectHistory key={selected.id} project={selected.id} />}
           {session.active_project_id && (

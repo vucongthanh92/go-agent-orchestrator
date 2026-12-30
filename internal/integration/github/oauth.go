@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+var ErrCommitUnverified = errors.New("commit is not reachable from the linked target branch")
+
+var errGitHubNotFound = errors.New("GitHub resource not found")
+
 var ErrLogin = errors.New("GitHub authorization unavailable; sign in again")
 var ErrPublicRepository = errors.New("a valid public GitHub repository is required")
 
@@ -84,6 +88,9 @@ func (o OAuth) request(ctx context.Context, method, endpoint, token string, form
 		return ErrLogin
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return errors.Join(ErrLogin, errGitHubNotFound)
+	}
 	if res.StatusCode != 200 {
 		return ErrLogin
 	}
@@ -159,4 +166,34 @@ func (o OAuth) Repository(ctx context.Context, token string, id int64) (PublicRe
 		return row, ErrPublicRepository
 	}
 	return row, row.Validate()
+}
+
+// VerifyCommit requires the exact SHA to be reachable from the linked target
+// branch. GitHub can otherwise resolve fork commits by SHA in the repo network.
+func (o OAuth) VerifyCommit(ctx context.Context, token string, repositoryID int64, branch, sha string) error {
+	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(sha) ||
+		branch == "" || strings.Contains(branch, ":") {
+		return ErrCommitUnverified
+	}
+	repository, err := o.Repository(ctx, token, repositoryID)
+	if err != nil {
+		return err
+	}
+	var comparison struct {
+		Status    string `json:"status"`
+		MergeBase struct {
+			SHA string `json:"sha"`
+		} `json:"merge_base_commit"`
+	}
+	endpoint := "https://api.github.com/repos/" + repository.FullName + "/compare/" + sha + "..." + url.PathEscape("refs/heads/"+branch) + "?per_page=1"
+	if err := o.request(ctx, "GET", endpoint, token, nil, &comparison); err != nil {
+		if errors.Is(err, errGitHubNotFound) {
+			return ErrCommitUnverified
+		}
+		return err
+	}
+	if comparison.MergeBase.SHA != sha || (comparison.Status != "identical" && comparison.Status != "ahead") {
+		return ErrCommitUnverified
+	}
+	return nil
 }
