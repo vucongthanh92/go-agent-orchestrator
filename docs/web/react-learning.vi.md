@@ -257,3 +257,12 @@ Bài tập tùy chọn: đọc `LifecycleControl.test.tsx`, thay fixture thành 
 chưa dừng và kiểm tra POST không được gửi; mô phỏng refresh lỗi sau xác nhận
 để chứng minh không có mutation lần hai. Xác minh bằng `npm run check` và
 Playwright lifecycle flow. Không đưa phần học React vào UI sản phẩm.
+
+## Tạo task thủ công trong Workspace
+
+Form giữ payload và idempotency key trong một ref khi kết quả gửi chưa chắc chắn.
+Mở [CreateManualTask.tsx](../../web/src/features/onboarding/CreateManualTask.tsx)
+để xem vì sao lần retry dùng lại cùng dữ liệu. Trên project đã liên kết, thử nhập
+SHA từ nhánh đích và một SHA ngoài nhánh. Kiểm tra thông báo biên nhận hoặc lỗi
+ngay trong form. Test onboarding offline kiểm tra luồng tạo task trên Desktop
+và Mobile bằng GitHub fixture.

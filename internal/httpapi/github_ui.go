@@ -25,6 +25,7 @@ const flowCookie = "gao_github_flow"
 const callbackPath = "/v1/ui/auth/github/callback"
 
 type GitHubLogin interface {
+	VerifyCommit(context.Context, string, int64, string, string) error
 	Authorize(state, verifier string) string
 	Exchange(context.Context, string, string) (gh.LoginGrant, error)
 	Repositories(context.Context, string, int) (gh.RepositoryPage, error)
@@ -318,13 +319,35 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		}
 		input.Title = strings.TrimSpace(input.Title)
 		input.Description = strings.TrimSpace(input.Description)
-		if input.Title == "" || len(input.Title) > 256 || input.Description == "" || !shaPattern.MatchString(input.BaseSHA) {
+		if input.Title == "" || len(input.Title) > 256 || input.Description == "" || len(input.BaseSHA) != 40 || !shaPattern.MatchString(input.BaseSHA) {
 			writeJSON(w, 400, map[string]string{"error": "expected title, description and an immutable base_sha"})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		receipt, err := (postgres.Tasks{DB: db, TeamAccess: true}).Create(ctx, project, s.UserID, "owner-ui/manual/"+key, task.Intake{
+		binding, err := store.ManualTaskRepository(ctx, project, s.UserID)
+		if err != nil {
+			if errors.Is(err, postgres.ErrForbidden) {
+				writeJSON(w, 404, map[string]string{"error": "project unavailable"})
+			} else {
+				writeJSON(w, 503, map[string]string{"error": "repository binding unavailable"})
+			}
+			return
+		}
+		token, err := store.Credential(ctx, s.UserID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if err := cfg.Login.VerifyCommit(ctx, token, binding.RepositoryID, binding.TargetBranch, strings.ToLower(input.BaseSHA)); err != nil {
+			if errors.Is(err, gh.ErrCommitUnverified) {
+				writeJSON(w, 422, map[string]string{"error": "commit is not reachable from the linked target branch"})
+			} else {
+				writeJSON(w, 503, map[string]string{"error": "repository verification unavailable"})
+			}
+			return
+		}
+		receipt, err := store.CreateVerifiedManualTask(ctx, project, s.UserID, "owner-ui/manual/"+key, binding, task.Intake{
 			Title: input.Title, Description: input.Description, BaseSHA: strings.ToLower(input.BaseSHA),
 		})
 		switch {

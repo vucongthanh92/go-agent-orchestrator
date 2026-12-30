@@ -164,6 +164,13 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page
     .getByRole('combobox', { name: 'Project', exact: true })
     .selectOption({ label: latestProject })
+  await page.getByLabel('Task title', { exact: true }).fill('Verify workspace intake')
+  await page.getByLabel('Task description', { exact: true }).fill('Create a handoff task.')
+  await page.getByLabel('Commit SHA', { exact: true }).fill('a'.repeat(40))
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: /Task .* created with run/ }),
+  ).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('offline-onboarding.png'), fullPage: true })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
