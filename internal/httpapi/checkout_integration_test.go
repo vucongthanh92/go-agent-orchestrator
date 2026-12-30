@@ -3,6 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -129,6 +132,40 @@ func TestTrustedCheckout(t *testing.T) {
 	cancelled := accept("cancelled", "")
 	must(db.Exec("UPDATE runs SET cancel_requested_at=now() WHERE id=?", cancelled).Error)
 	refused("cancelled", alpha, cancelled, checkout.ErrNotReady)
+
+	sourceBinding, err := store.CheckoutSource(ctx, alpha, run)
+	must(err)
+	profile, err := execution.New(701, "main", settings)
+	must(err)
+	rawProfile, err := json.Marshal(profile)
+	must(err)
+	hash := sha256.Sum256(rawProfile)
+	profileDigest := hex.EncodeToString(hash[:])
+	planDigest, bundleDigest := strings.Repeat("d", 64), strings.Repeat("e", 64)
+	wantApproved := func(project, profileHash, planHash, bundleHash string, expected error) {
+		t.Helper()
+		if err := store.CheckBaseApprovals(ctx, project, run, sha, sourceBinding.PolicyDigest, profileHash, planHash, bundleHash); !errors.Is(err, expected) {
+			t.Fatalf("approval guard: got %v want %v", err, expected)
+		}
+	}
+	must(db.Exec("UPDATE runs SET state='WAITING_PLAN_APPROVAL',plan_digest=? WHERE id=?", planDigest, run).Error)
+	wantApproved(alpha, profileDigest, planDigest, bundleDigest, checkout.ErrNotReady)
+	approve := func(kind string) {
+		t.Helper()
+		tasks := postgres.Tasks{DB: db, TeamAccess: true}
+		state, err := tasks.RunStatus(ctx, alpha, user, run)
+		must(err)
+		_, err = tasks.Approve(ctx, alpha, user, run, task.Approval{Kind: kind, Decision: "approved", ExpectedVersion: state.StateVersion, PlanDigest: planDigest, TestsDigest: bundleDigest, PolicyDigest: sourceBinding.PolicyDigest, BaseSHA: sha})
+		must(err)
+	}
+	approve("plan")
+	must(db.Exec("UPDATE runs SET state='WAITING_TEST_APPROVAL',tests_digest=? WHERE id=?", bundleDigest, run).Error)
+	wantApproved(alpha, profileDigest, planDigest, bundleDigest, checkout.ErrNotReady)
+	approve("tests")
+	wantApproved(alpha, profileDigest, planDigest, bundleDigest, nil)
+	wantApproved(beta, profileDigest, planDigest, bundleDigest, checkout.ErrNotReady)
+	wantApproved(alpha, strings.Repeat("f", 64), planDigest, bundleDigest, checkout.ErrNotReady)
+	wantApproved(alpha, profileDigest, planDigest, strings.Repeat("f", 64), checkout.ErrNotReady)
 
 	// A changed profile stops the old run; the next one uses the new limits.
 	reader.during = func() {

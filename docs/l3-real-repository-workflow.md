@@ -287,6 +287,36 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   go test -race ./internal/goverify -count=1 -v
 ```
 
+## Slice 4: plan, acceptance bundle and base proof (#100)
+
+The offline acceptance service receives the pinned workspace and a proposed
+plan. The plan digest binds the run, project, base, workspace, policy, approved
+execution profile, named test paths and expected failure. A separate bundle
+digest binds the plan to the exact test bytes. A plan and bundle can be
+prepared for owner review before any verification takes place.
+
+The checkout and approval guards require current access and approved plan and
+test digests from the task owner. The service checks approvals before
+preparation, before each verification phase and before returning a successful
+proof. Frozen tests are additional Go test files in a single package. The
+verifier compiles them from a read-only overlay in RunnerManager.
+
+The existing profile checks must pass on the unchanged base. A second check
+runs only the approved test and requires that exact named test to fail at the
+approved test file with `GAO_REGRESSION: <approved reason>`. A green base,
+an unexpected assertion, build failure, missing dependency, timeout or
+unknown stop cannot prove the regression. Evidence binds both checks and the
+dependency digest to the original base and bundle.
+
+This slice provides an offline proof component and uses the existing owner
+approval records. Runtime proposal authoring, candidate editing and appliance
+execution remain separate. The worker remains handoff-only.
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  go test -race ./internal/acceptance -count=1 -v
+```
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |
