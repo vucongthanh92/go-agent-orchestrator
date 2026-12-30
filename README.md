@@ -20,7 +20,7 @@ work, change frozen tests or merge a pull request.
 | Live workflow | Explicit OpenCode opt-in for the same synthetic fixture, with separate Codex/Gemini sessions |
 | Verification | Frozen Go tests, race tests and vet; disposable Docker verification for live candidates |
 | Publication | Separate authorized publisher, verified snapshots, draft PRs and reconciliation |
-| Web UI / appliance | Real project-scoped local Inbox with one-time pairing; other pages remain previews; appliance planned |
+| Web UI / appliance | Local Docker appliance with GitHub owner sign-in and project-scoped Inbox; some workflow pages remain previews |
 
 **The executable workflow is currently a synthetic integration, not a general
 coding service for arbitrary repositories.** It fixes a small duplicate-credit
@@ -455,7 +455,8 @@ that a real PR was published. Application data and migration ledger are untouche
 
 ## Further reading and roadmap
 
-- [L1 appliance foundation](docs/l1-appliance.md): explicit container API listener and remaining packaging gates.
+- [Local appliance user guide](docs/local-appliance-user-guide.md) covers setup, sign-in, workspace use and restart.
+- [L1 appliance reference](docs/l1-appliance.md) describes deployment and acceptance checks.
 - [L0 acceptance review](docs/l0-acceptance.md) and [issue conventions](docs/issue-conventions.md).
 - [Local Single-User v1 plan](docs/local-single-user-v1-plan.md) and [L0 stabilization evidence](docs/l0-stabilization.md).
 - [Live OpenCode workflow](docs/opencode-live-workflow.md): runtime, security, limits and native test opt-in.
