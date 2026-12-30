@@ -103,7 +103,8 @@ wait "$migration_pid"
 app_pids=()
 
 read_app_client_id=${GAO_GITHUB_READ_APP_CLIENT_ID:-}
-unset GAO_GITHUB_READ_APP_CLIENT_ID
+publish_app_client_id=${GAO_GITHUB_PUBLISH_APP_CLIENT_ID:-}
+unset GAO_GITHUB_READ_APP_CLIENT_ID GAO_GITHUB_PUBLISH_APP_CLIENT_ID
 /opt/gao/bin/worker --worker-id appliance --handoff-only --runner-state-dir "$state_dir/journal" &
 app_pids+=("$!")
 (
@@ -115,6 +116,10 @@ app_pids+=("$!")
     if [[ -n $read_app_client_id ]]; then
         export GAO_GITHUB_READ_APP_CLIENT_ID="$read_app_client_id"
         export GAO_GITHUB_READ_APP_KEY_FILE="$state_dir/config/github-read-app.pem"
+    fi
+    if [[ -n $publish_app_client_id ]]; then
+        export GAO_GITHUB_PUBLISH_APP_CLIENT_ID="$publish_app_client_id"
+        export GAO_GITHUB_PUBLISH_APP_KEY_FILE="$state_dir/config/github-publish-app.pem"
     fi
     exec /opt/gao/bin/api
 ) &

@@ -27,8 +27,13 @@ export type Project = {
   repository: string
   enabled: boolean
   repository_id: number | null
+  publish_grant_configured?: boolean
 }
-export type Workspace = { organizations: Organization[]; projects: Project[] }
+export type Workspace = {
+  organizations: Organization[]
+  projects: Project[]
+  publish_app_configured?: boolean
+}
 export type Repository = { id: number; full_name: string; html_url: string; default_branch: string }
 export class WorkspaceError extends Error {
   status: number

@@ -12,6 +12,7 @@ import { ProjectHistory } from '../features/onboarding/ProjectHistory'
 import { EditName } from '../features/onboarding/EditName'
 import { CreateManualTask } from '../features/onboarding/CreateManualTask'
 import { CreateResource } from '../features/onboarding/CreateResource'
+import { PublishGrant } from '../features/onboarding/PublishGrant'
 import { RepositoryLink } from '../features/onboarding/RepositoryLink'
 import styles from './InboxPage.module.css'
 import formStyles from '../features/onboarding/onboarding.module.css'
@@ -313,6 +314,19 @@ export function WorkspaceManagementPage() {
               disabled={busy || editing !== null}
             />
           )}
+          {workspace.publish_app_configured &&
+            selected?.enabled &&
+            selected.repository_id &&
+            !selected.archived_at && (
+              <PublishGrant
+                key={selected.id}
+                project={selected.id}
+                csrf={session.csrf_token}
+                configured={selected.publish_grant_configured ?? false}
+                disabled={busy || editing !== null}
+                onChanged={refresh}
+              />
+            )}
           {selected && <ProjectHistory key={selected.id} project={selected.id} />}
           {session.active_project_id && (
             <p>

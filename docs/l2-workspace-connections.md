@@ -51,6 +51,40 @@ Remove the repository from the installation or uninstall the read app to
 revoke access on GitHub. Existing project bindings remain immutable.
 
 See [GitHub's installation token documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
-Scoped publish connections and GitHub/Jira source sync remain L2 work.
+## Verify publish access for a linked project (#84)
+
+Create a dedicated GitHub App with **Contents: Read and write**, **Pull
+requests: Read and write**, and the required **Metadata: Read-only** permission.
+Install it on the selected repositories. Use a separate GitHub App client ID,
+private key and installation from the read connection.
+
+1. Copy the publish App PEM from outside the checkout into the appliance state
+   volume. Set `PUBLISH_APP_PEM_PATH` to the downloaded key file before running:
+
+   ```sh
+   docker compose --env-file .env -f deployments/appliance.compose.yaml exec -T -u postgres appliance \
+     sh -c 'umask 077; set -C; cat > /var/lib/gao/config/github-publish-app.pem' < "$PUBLISH_APP_PEM_PATH"
+   ```
+
+2. Set `GAO_GITHUB_PUBLISH_APP_CLIENT_ID` in `.env` and recreate the appliance
+   using the same Compose project. A standalone API also needs
+   `GAO_GITHUB_PUBLISH_APP_KEY_FILE` set to a private PEM file.
+3. Select an active, linked project in Workspace. Under **GitHub publish grant**,
+   enter the publish App installation ID, confirm the selected repository and
+   choose **Verify and save grant**.
+
+Verification requests a short-lived installation token for the linked
+repository ID and checks the returned permissions and repository scope. The
+project stores the verified installation reference and timestamp. The browser
+receives configuration status, and tokens stay inside the verifier. A saved
+grant records a successful verification at enrollment. Verify again to check
+current access, or remove access in GitHub to revoke the grant at its source.
+
+Grant enrollment leaves run state and approvals untouched. The appliance
+worker remains in handoff-only mode. Live publication with a fresh grant,
+human approval and verified evidence is L3 work. GitHub/Jira source sync
+remains in L2.
+
+See the GitHub documentation for [installation token scope](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) and [pull request permissions](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request).
 
 Plans and milestones are tracked in the [GitHub Wiki](https://github.com/vucongthanh92/go-agent-orchestrator/wiki).

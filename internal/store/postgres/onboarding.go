@@ -21,15 +21,16 @@ type OwnerOrganization struct {
 	LifecycleVersion int64      `json:"lifecycle_version"`
 }
 type OwnerProject struct {
-	ID               string     `json:"id"`
-	OrgID            string     `json:"org_id"`
-	Name             string     `json:"name"`
-	NameVersion      int64      `json:"name_version"`
-	ArchivedAt       *time.Time `json:"archived_at"`
-	LifecycleVersion int64      `json:"lifecycle_version"`
-	Repository       string     `json:"repository"`
-	Enabled          bool       `json:"enabled"`
-	RepositoryID     *int64     `json:"repository_id"`
+	ID                     string     `json:"id"`
+	OrgID                  string     `json:"org_id"`
+	Name                   string     `json:"name"`
+	NameVersion            int64      `json:"name_version"`
+	ArchivedAt             *time.Time `json:"archived_at"`
+	LifecycleVersion       int64      `json:"lifecycle_version"`
+	Repository             string     `json:"repository"`
+	Enabled                bool       `json:"enabled"`
+	RepositoryID           *int64     `json:"repository_id"`
+	PublishGrantConfigured bool       `json:"publish_grant_configured"`
 }
 type Onboarding struct {
 	Organizations []OwnerOrganization `json:"organizations"`
@@ -42,7 +43,7 @@ func (s GitHubOwner) Workspace(ctx context.Context, user string) (Onboarding, er
 	if err != nil {
 		return result, err
 	}
-	err = s.DB.WithContext(ctx).Table("projects p").Select("p.id,p.org_id,p.name,p.name_version,p.archived_at,p.lifecycle_version,p.canonical_url AS repository,p.enabled,b.repository_id").Joins("JOIN organization_members m ON m.org_id=p.org_id AND m.user_id=? AND m.role='admin'", user).Joins("LEFT JOIN github_project_bindings b ON b.project_id=p.id AND b.org_id=p.org_id").Where("EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=? AND pm.role='project_lead') AND NOT EXISTS(SELECT 1 FROM membership_revocations mr WHERE mr.project_id=p.id AND mr.user_id=?)", user, user).Order("p.org_id,p.id").Scan(&result.Projects).Error
+	err = s.DB.WithContext(ctx).Table("projects p").Select("p.id,p.org_id,p.name,p.name_version,p.archived_at,p.lifecycle_version,p.canonical_url AS repository,p.enabled,b.repository_id,EXISTS(SELECT 1 FROM github_publish_grants g WHERE g.project_id=p.id) AS publish_grant_configured").Joins("JOIN organization_members m ON m.org_id=p.org_id AND m.user_id=? AND m.role='admin'", user).Joins("LEFT JOIN github_project_bindings b ON b.project_id=p.id AND b.org_id=p.org_id").Where("EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=? AND pm.role='project_lead') AND NOT EXISTS(SELECT 1 FROM membership_revocations mr WHERE mr.project_id=p.id AND mr.user_id=?)", user, user).Order("p.org_id,p.id").Scan(&result.Projects).Error
 	return result, err
 }
 func orgAdmin(tx *gorm.DB, org, user string) error {

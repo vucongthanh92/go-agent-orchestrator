@@ -77,20 +77,28 @@ func run(ctx context.Context) error {
 			}
 			callback := "http://127.0.0.1:8080/v1/ui/auth/github/callback"
 			githubUI := httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}}
+			var reader *gh.RepositoryReader
 			if appID, keyFile := os.Getenv("GAO_GITHUB_READ_APP_CLIENT_ID"), os.Getenv("GAO_GITHUB_READ_APP_KEY_FILE"); appID != "" || keyFile != "" {
-				info, statErr := os.Lstat(keyFile)
-				if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32<<10 {
-					return errors.New("GitHub repository read app key requires a private regular PEM file")
-				}
-				key, keyErr := os.ReadFile(keyFile)
+				key, keyErr := loadGitHubAppKey(keyFile)
 				if keyErr != nil {
-					return errors.New("cannot load GitHub repository read app key")
+					return keyErr
 				}
-				reader, readerErr := gh.NewRepositoryReader(appID, key, nil)
-				if readerErr != nil {
-					return readerErr
+				reader, err = gh.NewRepositoryReader(appID, key, nil)
+				if err != nil {
+					return err
 				}
 				githubUI.RepositoryRead = reader
+			}
+			if appID, keyFile := os.Getenv("GAO_GITHUB_PUBLISH_APP_CLIENT_ID"), os.Getenv("GAO_GITHUB_PUBLISH_APP_KEY_FILE"); appID != "" || keyFile != "" {
+				key, keyErr := loadGitHubAppKey(keyFile)
+				if keyErr != nil {
+					return keyErr
+				}
+				verifier, verifierErr := gh.NewRepositoryPublishVerifier(appID, key, reader, nil)
+				if verifierErr != nil {
+					return verifierErr
+				}
+				githubUI.PublishGrants = verifier
 			}
 			local, localErr = httpapi.NewGitHubUI(db, githubUI)
 		} else {
@@ -186,4 +194,16 @@ func run(ctx context.Context) error {
 		return err
 	}
 	return <-shutdownDone
+}
+
+func loadGitHubAppKey(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32<<10 {
+		return nil, errors.New("GitHub App key requires a private regular PEM file")
+	}
+	key, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errors.New("cannot load GitHub App key")
+	}
+	return key, nil
 }
