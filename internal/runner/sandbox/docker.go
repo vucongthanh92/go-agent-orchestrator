@@ -23,6 +23,10 @@ import (
 
 const ownerLabel = "dev.go-agent-orchestrator.runner-owner"
 
+type engineExit int
+
+func (engineExit) Error() string { return "sandbox engine command failed" }
+
 type command func(context.Context, []byte, int, func([]byte), ...string) ([]byte, error)
 
 type Manager struct {
@@ -77,6 +81,10 @@ func New(root, binary, image string, limits Limits) (*Manager, error) {
 		if err != nil {
 			if ctx.Err() != nil {
 				return out.Bytes(), ctx.Err()
+			}
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				return out.Bytes(), engineExit(exit.ExitCode())
 			}
 			return out.Bytes(), errors.New("sandbox engine command failed")
 		}
@@ -397,6 +405,11 @@ func (m *Manager) Run(ctx context.Context, job Job) (result Result, runErr error
 	args = append([]string{"exec", "--user", "10001:10001", "--workdir", "/workspace", j.ContainerID}, job.Argv...)
 	result.Stdout, err = m.call(ctx, nil, 1<<20, job.OnOutput, args...)
 	if err != nil {
+		var exit engineExit
+		if errors.As(err, &exit) {
+			code := int(exit)
+			result.ExitCode = &code
+		}
 		return result, err
 	}
 	exportArgs := append([]string{"exec", "--user", "10001:10001", j.ContainerID, "/bin/tar", "-cf", "-", "-C", "/workspace"}, exports...)

@@ -3,6 +3,7 @@ import { mutation, WorkspaceError, workspaceRequest } from './api'
 import styles from '../../pages/InboxPage.module.css'
 
 type Settings = {
+  verifier_image?: string
   go_version: string
   module_dir: string
   checks: string[][]
@@ -23,6 +24,7 @@ type Saved = {
   profile: Settings & { repository_id: number; target_branch: string }
 }
 type Form = {
+  verifierImage: string
   goVersion: string
   moduleDir: string
   checks: string
@@ -39,6 +41,7 @@ const lines = (text: string) =>
 
 function toForm(profile: Settings): Form {
   return {
+    verifierImage: profile.verifier_image ?? '',
     goVersion: profile.go_version,
     moduleDir: profile.module_dir,
     checks: profile.checks.map((argv) => argv.join(' ')).join('\n'),
@@ -92,6 +95,7 @@ export function ExecutionProfile({ project, csrf, disabled }: Props) {
     const payload = {
       expected_revision: saved.revision,
       settings: {
+        ...(form.verifierImage.trim() && { verifier_image: form.verifierImage.trim() }),
         go_version: form.goVersion.trim(),
         module_dir: form.moduleDir.trim(),
         checks: lines(form.checks).map((line) => line.split(/\s+/)),
@@ -143,6 +147,15 @@ export function ExecutionProfile({ project, csrf, disabled }: Props) {
               value={form.goVersion}
               disabled={locked}
               onChange={(event) => change('goVersion', event.target.value)}
+            />
+          </label>
+          <label>
+            Verifier image ID
+            <input
+              value={form.verifierImage}
+              disabled={locked}
+              placeholder="sha256:…"
+              onChange={(event) => change('verifierImage', event.target.value)}
             />
           </label>
           <label>

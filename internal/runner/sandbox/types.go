@@ -46,6 +46,7 @@ type Result struct {
 	Reason      string `json:"reason,omitempty"`
 	// Files is an immutable, bounded snapshot, not a shared live workspace.
 	// It is withheld unless the complete container is confirmed stopped.
-	Files  map[string][]byte `json:"-"`
-	Stdout []byte            `json:"-"`
+	Files    map[string][]byte `json:"-"`
+	ExitCode *int              `json:"exit_code,omitempty"`
+	Stdout   []byte            `json:"-"`
 }

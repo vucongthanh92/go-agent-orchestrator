@@ -313,3 +313,10 @@ và Mobile bằng GitHub fixture.
   đó đổi thành `internal`, xác nhận rồi lưu lại.
 - Kiểm tra → server mới là nơi quyết định hợp lệ hay không. Sau khi lưu, revision
   tăng lên. Lưu lại cùng nội dung thì revision giữ nguyên.
+
+### Ghim image của verifier
+
+- Khái niệm → trường nhập thuộc form cấu hình đã duyệt và được lưu theo phiên bản.
+- File → `web/src/features/onboarding/ExecutionProfile.tsx`.
+- Bài tập → nhập ID image có dạng `sha256:` rồi xác nhận lưu cấu hình.
+- Kiểm tra → tải lại Workspace và so sánh giá trị với ID đã lưu.
