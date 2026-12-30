@@ -38,7 +38,14 @@ type PublicRepository struct {
 }
 
 func (r PublicRepository) Validate() error {
-	if r.ID <= 0 || r.Private || r.Disabled || r.Archived || !regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`).MatchString(r.FullName) || r.HTMLURL != "https://github.com/"+r.FullName || strings.TrimSpace(r.DefaultBranch) == "" || len(r.DefaultBranch) > 255 {
+	if r.Private {
+		return ErrPublicRepository
+	}
+	return r.validate()
+}
+
+func (r PublicRepository) validate() error {
+	if r.ID <= 0 || r.Disabled || r.Archived || !regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`).MatchString(r.FullName) || r.HTMLURL != "https://github.com/"+r.FullName || strings.TrimSpace(r.DefaultBranch) == "" || len(r.DefaultBranch) > 255 {
 		return ErrPublicRepository
 	}
 	return nil
@@ -64,17 +71,24 @@ func (o OAuth) Authorize(state, verifier string) string {
 }
 func (o OAuth) request(ctx context.Context, method, endpoint, token string, form url.Values, out any) error {
 	var body io.Reader
+	contentType := ""
 	if form != nil {
 		body = strings.NewReader(form.Encode())
+		contentType = "application/x-www-form-urlencoded"
 	}
+	return o.doRequest(ctx, method, endpoint, token, contentType, body, http.StatusOK, out)
+}
+
+func (o OAuth) doRequest(ctx context.Context, method, endpoint, token, contentType string, body io.Reader, status int, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
 		return ErrLogin
 	}
 	req.Header.Set("Accept", "application/json")
-	if form != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	} else {
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if contentType != "application/x-www-form-urlencoded" {
 		req.Header.Set("Accept", "application/vnd.github+json")
 		req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	}
@@ -91,7 +105,7 @@ func (o OAuth) request(ctx context.Context, method, endpoint, token string, form
 	if res.StatusCode == http.StatusNotFound {
 		return errors.Join(ErrLogin, errGitHubNotFound)
 	}
-	if res.StatusCode != 200 {
+	if res.StatusCode != status {
 		return ErrLogin
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20+1))
@@ -171,13 +185,16 @@ func (o OAuth) Repository(ctx context.Context, token string, id int64) (PublicRe
 // VerifyCommit requires the exact SHA to be reachable from the linked target
 // branch. GitHub can otherwise resolve fork commits by SHA in the repo network.
 func (o OAuth) VerifyCommit(ctx context.Context, token string, repositoryID int64, branch, sha string) error {
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(sha) ||
-		branch == "" || strings.Contains(branch, ":") {
-		return ErrCommitUnverified
-	}
 	repository, err := o.Repository(ctx, token, repositoryID)
 	if err != nil {
 		return err
+	}
+	return o.verifyReachability(ctx, token, repository, branch, sha)
+}
+
+func (o OAuth) verifyReachability(ctx context.Context, token string, repository PublicRepository, branch, sha string) error {
+	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(sha) || branch == "" || strings.Contains(branch, ":") {
+		return ErrCommitUnverified
 	}
 	var comparison struct {
 		Status    string `json:"status"`

@@ -76,7 +76,23 @@ func run(ctx context.Context) error {
 				return vaultErr
 			}
 			callback := "http://127.0.0.1:8080/v1/ui/auth/github/callback"
-			local, localErr = httpapi.NewGitHubUI(db, httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}})
+			githubUI := httpapi.GitHubUIConfig{Local: config, Callback: callback, Vault: vault, Login: gh.OAuth{ClientID: clientID, ClientSecret: secret, Callback: callback}}
+			if appID, keyFile := os.Getenv("GAO_GITHUB_READ_APP_CLIENT_ID"), os.Getenv("GAO_GITHUB_READ_APP_KEY_FILE"); appID != "" || keyFile != "" {
+				info, statErr := os.Lstat(keyFile)
+				if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32<<10 {
+					return errors.New("GitHub repository read app key requires a private regular PEM file")
+				}
+				key, keyErr := os.ReadFile(keyFile)
+				if keyErr != nil {
+					return errors.New("cannot load GitHub repository read app key")
+				}
+				reader, readerErr := gh.NewRepositoryReader(appID, key, nil)
+				if readerErr != nil {
+					return readerErr
+				}
+				githubUI.RepositoryRead = reader
+			}
+			local, localErr = httpapi.NewGitHubUI(db, githubUI)
 		} else {
 			local, localErr = httpapi.NewLocalUI(db, config)
 		}

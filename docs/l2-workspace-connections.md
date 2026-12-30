@@ -18,7 +18,39 @@ under the same key returns HTTP 409. The accepted response contains a task ID,
 run ID and initial state. The request cannot select a runtime. The appliance
 worker continues in handoff-only mode.
 
-General public/private repository reads, scoped publish connections and
-GitHub/Jira source synchronization remain L2 work.
+## Read access for private repositories (#82)
+
+Public repository onboarding still works with the owner’s existing GitHub OAuth
+login. To connect a private repository or explicitly scope read access to a
+public repository, use a separate GitHub App. Configure **Contents: Read-only**
+and the required **Metadata: Read-only** permission. Install the app on
+selected repositories. Keep this app independent of any future publish app.
+
+1. Start the appliance with working owner sign-in. From outside the repository,
+   obtain the GitHub App PEM and copy it into the appliance state volume:
+
+   ```sh
+   docker compose --env-file .env -f deployments/appliance.compose.yaml exec -T -u postgres appliance \
+     sh -c 'umask 077; set -C; cat > /var/lib/gao/config/github-read-app.pem' < "$READ_APP_PEM_PATH"
+   ```
+
+2. Set `GAO_GITHUB_READ_APP_CLIENT_ID` in `.env` to the GitHub App's client
+   ID and recreate the appliance using the [same Compose project](l1-appliance.md).
+   For a standalone API, set `GAO_GITHUB_READ_APP_KEY_FILE` to an owner-only PEM
+   file.
+3. In Workspace, choose an unlinked project, select **Use a configured GitHub
+   read app**, and enter the numeric repository and installation IDs. Confirm
+   the link. Then create a manual task using a commit on the linked target branch.
+
+The API mints a short-lived token for the stored installation and repository
+ID on demand, verifies its repository scope, and rejects extra or write
+permissions. The browser supplies IDs only. The project binding stores no
+token, and verified reads never supply publication credentials. An expired or
+revoked grant, missing configuration or scope mismatch blocks manual intake.
+Remove the repository from the installation or uninstall the read app to
+revoke access on GitHub. Existing project bindings remain immutable.
+
+See [GitHub's installation token documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
+Scoped publish connections and GitHub/Jira source sync remain L2 work.
 
 Plans and milestones are tracked in the [GitHub Wiki](https://github.com/vucongthanh92/go-agent-orchestrator/wiki).

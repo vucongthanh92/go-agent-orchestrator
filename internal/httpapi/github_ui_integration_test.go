@@ -2,7 +2,11 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/auth"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
@@ -24,9 +29,11 @@ import (
 )
 
 type offlineGitHub struct {
-	mu        sync.Mutex
-	verifiers map[string]bool
-	exchanges int
+	mu          sync.Mutex
+	verifiers   map[string]bool
+	exchanges   int
+	readMints   int
+	readFailure string
 }
 
 func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -62,6 +69,34 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		body = fmt.Sprintf(`{"status":"diverged","merge_base_commit":{"sha":%q}}`, strings.Repeat("c", 40))
 	case r.URL.String() == "https://api.github.com/repositories/702":
 		body = `{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}`
+	case r.URL.String() == "https://api.github.com/app/installations/91/access_tokens" && r.Method == "POST":
+		f.readMints++
+		var grant struct {
+			Repositories []int64           `json:"repository_ids"`
+			Permissions  map[string]string `json:"permissions"`
+		}
+		if json.NewDecoder(r.Body).Decode(&grant) != nil || len(grant.Repositories) != 1 || grant.Repositories[0] != 702 || len(grant.Permissions) != 1 || grant.Permissions["contents"] != "read" || strings.Count(r.Header.Get("Authorization"), ".") != 2 {
+			return nil, fmt.Errorf("unexpected repository grant scope")
+		}
+		status = 201
+		expires := time.Now().Add(time.Hour)
+		permissions := `{"contents":"read","metadata":"read"}`
+		switch f.readFailure {
+		case "revoked":
+			status = 404
+		case "expired":
+			expires = time.Now().Add(-time.Hour)
+		case "write":
+			permissions = `{"contents":"read","pull_requests":"write","metadata":"read"}`
+		}
+		body = fmt.Sprintf(`{"token":"offline-private-read","expires_at":%q,"permissions":%s}`, expires.UTC().Format(time.RFC3339), permissions)
+	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-private-read":
+		body = `{"total_count":1,"repositories":[{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}]}`
+		if f.readFailure == "wrong-repo" {
+			body = strings.Replace(body, "702", "703", 1)
+		}
+	case r.URL.Host == "api.github.com" && r.URL.Path == "/repos/fixture/private/compare/"+strings.Repeat("a", 40)+"...refs/heads/main" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-private-read":
+		body = fmt.Sprintf(`{"status":"ahead","merge_base_commit":{"sha":%q}}`, strings.Repeat("a", 40))
 	default:
 		return nil, fmt.Errorf("unexpected offline provider endpoint")
 	}
@@ -104,7 +139,16 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	origin := "http://" + server.Listener.Addr().String()
 	fake := &offlineGitHub{verifiers: map[string]bool{}}
 	login := offlineLogin{OAuth: gh.OAuth{ClientID: "offline-client", ClientSecret: "offline-secret", Callback: origin + callbackPath, Transport: fake}, fake: fake}
-	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login})
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	reader, err := gh.NewRepositoryReader("offline-app-client", pemKey, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,6 +381,34 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	assertCode(mutation("onboarding/active-project", fmt.Sprintf(`{"project_id":%q}`, foreignProject), ""), 403)
 	manualBody := fmt.Sprintf(`{"title":"Manual fixture","description":"Inspect local behavior","base_sha":%q}`, strings.Repeat("A", 40))
 	assertCode(mutation("workspace/projects/"+foreignProject+"/tasks", manualBody, "foreign-manual"), 404)
+	privateLink := func(id string) string {
+		return fmt.Sprintf(`{"project_id":%q,"repository_id":702,"read_installation_id":91}`, id)
+	}
+	assertCode(mutation("onboarding/repository", privateLink(foreignProject), "private-foreign"), 403)
+	if fake.readMints != 0 {
+		t.Fatal("cross-project link requested a GitHub read grant")
+	}
+	privateProject := extractID(mutation("onboarding/projects", fmt.Sprintf(`{"org_id":%q,"name":"Private fixture"}`, org), "create-private-project"))
+	assertCode(mutation("onboarding/repository", privateLink(privateProject), "private-link"), 200)
+	privatePath := "workspace/projects/" + privateProject + "/tasks"
+	for _, failure := range []string{"revoked", "expired", "write", "wrong-repo"} {
+		fake.readFailure = failure
+		assertCode(mutation(privatePath, manualBody, "private-manual"), 503)
+	}
+	fake.readFailure = ""
+	var privateTasks int64
+	if err := db.Table("tasks").Where("project_id=?", privateProject).Count(&privateTasks).Error; err != nil || privateTasks != 0 {
+		t.Fatal("invalid grants created a task", privateTasks, err)
+	}
+	assertCode(mutation(privatePath, manualBody, "private-manual"), 202)
+	if err := db.Exec("INSERT INTO membership_revocations(project_id,user_id) VALUES(?,?)", privateProject, current.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	before := fake.readMints
+	assertCode(mutation(privatePath, manualBody, "private-cross-project"), 404)
+	if fake.readMints != before {
+		t.Fatal("cross-project intake requested a GitHub read grant")
+	}
 
 	if err := db.Exec("INSERT INTO organization_members(org_id,user_id,role) VALUES(?,?,'admin');", foreignOrg, current.UserID).Error; err != nil {
 		t.Fatal(err)
@@ -390,7 +462,7 @@ func TestGitHubOwnerOffline(t *testing.T) {
 		t.Fatal("task replay changed receipt")
 	}
 	var count int64
-	if err := db.Table("tasks").Count(&count).Error; err != nil || count != 1 {
+	if err := db.Table("tasks").Count(&count).Error; err != nil || count != 2 {
 		t.Fatal("duplicate task or unsolicited dispatch")
 	}
 	manualPath := "workspace/projects/" + project + "/tasks"

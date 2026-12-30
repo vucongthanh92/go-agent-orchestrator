@@ -31,11 +31,17 @@ type GitHubLogin interface {
 	Repositories(context.Context, string, int) (gh.RepositoryPage, error)
 	Repository(context.Context, string, int64) (gh.PublicRepository, error)
 }
+type GitHubRepositoryReader interface {
+	Repository(context.Context, int64, int64) (gh.PublicRepository, error)
+	VerifyCommit(context.Context, int64, int64, string, string) error
+}
+
 type GitHubUIConfig struct {
-	Local    LocalUIConfig
-	Callback string
-	Login    GitHubLogin
-	Vault    *auth.Vault
+	RepositoryRead GitHubRepositoryReader
+	Local          LocalUIConfig
+	Callback       string
+	Login          GitHubLogin
+	Vault          *auth.Vault
 }
 
 func namedCookie(r *http.Request, name string) string {
@@ -334,12 +340,22 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 			}
 			return
 		}
-		token, err := store.Credential(ctx, s.UserID)
-		if err != nil {
-			fail(w, err)
-			return
+		sha := strings.ToLower(input.BaseSHA)
+		if binding.ReadInstallationID > 0 {
+			if cfg.RepositoryRead == nil {
+				err = gh.ErrRepositoryRead
+			} else {
+				err = cfg.RepositoryRead.VerifyCommit(ctx, binding.ReadInstallationID, binding.RepositoryID, binding.TargetBranch, sha)
+			}
+		} else {
+			token, credentialErr := store.Credential(ctx, s.UserID)
+			if credentialErr != nil {
+				fail(w, credentialErr)
+				return
+			}
+			err = cfg.Login.VerifyCommit(ctx, token, binding.RepositoryID, binding.TargetBranch, sha)
 		}
-		if err := cfg.Login.VerifyCommit(ctx, token, binding.RepositoryID, binding.TargetBranch, strings.ToLower(input.BaseSHA)); err != nil {
+		if err != nil {
 			if errors.Is(err, gh.ErrCommitUnverified) {
 				writeJSON(w, 422, map[string]string{"error": "commit is not reachable from the linked target branch"})
 			} else {
@@ -348,7 +364,7 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 			return
 		}
 		receipt, err := store.CreateVerifiedManualTask(ctx, project, s.UserID, "owner-ui/manual/"+key, binding, task.Intake{
-			Title: input.Title, Description: input.Description, BaseSHA: strings.ToLower(input.BaseSHA),
+			Title: input.Title, Description: input.Description, BaseSHA: sha,
 		})
 		switch {
 		case err == nil:
@@ -425,13 +441,14 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 	}))
 	mux.HandleFunc("POST /v1/ui/onboarding/repository", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		var input struct {
-			Project    string `json:"project_id"`
-			Repository int64  `json:"repository_id"`
+			Project      string `json:"project_id"`
+			Repository   int64  `json:"repository_id"`
+			Installation int64  `json:"read_installation_id"`
 		}
 		if !decodeUI(w, r, &input) {
 			return
 		}
-		if !uuidPattern.MatchString(input.Project) || input.Repository <= 0 {
+		if !uuidPattern.MatchString(input.Project) || input.Repository <= 0 || input.Installation < 0 {
 			writeJSON(w, 400, map[string]string{"error": "project and repository required"})
 			return
 		}
@@ -439,17 +456,37 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		if key == "" {
 			return
 		}
-		token, err := store.Credential(r.Context(), s.UserID)
-		if err != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if err := store.AuthorizeRepositoryLink(ctx, input.Project, s.UserID); err != nil {
 			fail(w, err)
 			return
 		}
-		repo, err := cfg.Login.Repository(r.Context(), token, input.Repository)
-		if err != nil {
-			fail(w, err)
-			return
+		var repo gh.PublicRepository
+		var err error
+		if input.Installation > 0 {
+			if cfg.RepositoryRead != nil {
+				repo, err = cfg.RepositoryRead.Repository(ctx, input.Installation, input.Repository)
+			} else {
+				err = gh.ErrRepositoryRead
+			}
+			if err != nil {
+				writeJSON(w, 503, map[string]string{"error": "GitHub repository read grant unavailable"})
+				return
+			}
+		} else {
+			token, err := store.Credential(ctx, s.UserID)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			repo, err = cfg.Login.Repository(ctx, token, input.Repository)
+			if err != nil {
+				fail(w, err)
+				return
+			}
 		}
-		id, err := store.LinkRepository(r.Context(), s.UserID, key, input.Project, repo)
+		id, err := store.LinkRepository(ctx, s.UserID, key, input.Project, repo, input.Installation)
 		if err != nil {
 			fail(w, err)
 			return
