@@ -32,11 +32,12 @@ const (
 )
 
 type Check struct {
-	JobID           string
-	Status          Status
-	OutputDigest    string
-	Stopped         bool
-	ExpectedFailure bool
+	JobID            string
+	Status           Status
+	OutputDigest     string
+	Stopped          bool
+	ExpectedFailure  bool
+	PassedRegression bool
 }
 
 type Verifier struct {
@@ -166,6 +167,9 @@ func (v Verifier) run(ctx context.Context, profile execution.Profile, workspace 
 			check.Status = TimedOut
 		case runErr == nil && bytes.Equal(result.Files[manifest], files[manifest]):
 			check.Status = Passed
+			if probe != nil {
+				check.PassedRegression = passedRegression(result.Stdout, probe.Test)
+			}
 		case result.ExitCode != nil && *result.ExitCode == 120:
 			checks = append(checks, check)
 			return checks, ErrManifest
@@ -243,4 +247,28 @@ func expectedRegression(output []byte, probe Regression) bool {
 		}
 	}
 	return events == 1 && markers == 1 && packages == 1 && pkg != ""
+}
+
+func passedRegression(output []byte, test string) bool {
+	named, packages := 0, 0
+	for line := range bytes.Lines(output) {
+		var event struct{ Action, Test string }
+		if json.Unmarshal(line, &event) != nil {
+			if len(bytes.TrimSpace(line)) != 0 {
+				return false
+			}
+			continue
+		}
+		switch event.Action {
+		case "fail", "build-fail", "skip":
+			return false
+		case "pass":
+			if event.Test == test {
+				named++
+			} else if event.Test == "" {
+				packages++
+			}
+		}
+	}
+	return named == 1 && packages == 1
 }

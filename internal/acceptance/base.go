@@ -24,9 +24,10 @@ var ErrBaseline = errors.New("existing checks did not pass on the base")
 var ErrRegression = errors.New("approved regression was not demonstrated on the base")
 
 type Plan struct {
-	Summary    string
-	TestPaths  []string
-	Regression goverify.Regression
+	Summary     string
+	TestPaths   []string
+	ChangePaths []string `json:"change_paths,omitempty"`
+	Regression  goverify.Regression
 }
 
 type Binding struct {
@@ -37,6 +38,7 @@ type Frozen struct {
 	binding       Binding
 	probe         goverify.Regression
 	files         map[string][]byte
+	changePaths   []string
 	profileDigest string
 	planDigest    string
 	bundleDigest  string
@@ -66,6 +68,17 @@ func FreezePlan(binding Binding, profile execution.Profile, workspace checkout.W
 			return "", ErrProposal
 		}
 	}
+	changes := slices.Clone(plan.ChangePaths)
+	slices.Sort(changes)
+	if len(changes) > 50 {
+		return "", ErrProposal
+	}
+	for i, name := range changes {
+		if name == "." || !candidatePath(profile, name) || (i > 0 && changes[i-1] == name) {
+			return "", ErrProposal
+		}
+	}
+	plan.ChangePaths = changes
 	plan.TestPaths = paths
 	return digest([]any{binding, profile, plan}), nil
 }
@@ -85,7 +98,7 @@ func Freeze(binding Binding, profile execution.Profile, workspace checkout.Works
 		}
 		frozen[name] = slices.Clone(body)
 	}
-	return Frozen{binding: binding, probe: plan.Regression, files: frozen, profileDigest: digest(profile), planDigest: planDigest, bundleDigest: digest([]any{planDigest, frozen})}, nil
+	return Frozen{binding: binding, probe: plan.Regression, files: frozen, changePaths: slices.Clone(plan.ChangePaths), profileDigest: digest(profile), planDigest: planDigest, bundleDigest: digest([]any{planDigest, frozen})}, nil
 }
 
 type ApprovalStore interface {
@@ -97,6 +110,7 @@ type Evidence struct {
 	Baseline                                                                           []goverify.Check
 	Regression                                                                         []goverify.Check
 	Proven                                                                             bool
+	seal                                                                               string
 }
 
 type Service struct {
@@ -151,6 +165,7 @@ func (s Service) ProveBase(ctx context.Context, frozen Frozen, profile execution
 		return evidence, err
 	}
 	evidence.Proven = true
+	evidence.seal = sealEvidence(b, evidence)
 	return evidence, nil
 }
 

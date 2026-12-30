@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -203,6 +204,26 @@ func blobSHA(content []byte) string {
 	fmt.Fprintf(hash, "blob %d\x00", len(content))
 	hash.Write(content)
 	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// WithCandidateFiles seals an owned snapshot derived from a verified checkout.
+// The caller must enforce edit scope before constructing the candidate.
+func (w Workspace) WithCandidateFiles(files map[string][]byte) (Workspace, error) {
+	if !w.VerifyDigest() {
+		return Workspace{}, ErrRejected
+	}
+	w.Files = make(map[string][]byte, len(files))
+	for name, data := range files {
+		if !sandbox.SafePath(name) {
+			return Workspace{}, ErrRejected
+		}
+		w.Files[name] = slices.Clone(data)
+	}
+	w.Executables = slices.Clone(w.Executables)
+	w.OmittedLinks = slices.Clone(w.OmittedLinks)
+	var err error
+	w.Digest, err = w.digest()
+	return w, err
 }
 
 // VerifyDigest checks that the exported files still match the checkout snapshot.

@@ -317,6 +317,34 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   go test -race ./internal/acceptance -count=1 -v
 ```
 
+## Slice 5: candidate, review and repair (#102)
+
+The offline candidate service starts from a successful base proof and checks
+that owner approvals remain current. The plan names the exact paths the
+Developer may change within the profile's allowed paths. The service compares
+the resulting workspace to the pinned base and refuses protected paths,
+module manifest edits, executable edits, symlink paths, and test file edits.
+Candidate evidence binds the workspace digest to the base proof, approved
+profile and frozen bundle.
+
+RunnerManager runs the profile checks and the same frozen regression
+independently against each candidate. Verification requires the named
+regression test to actually run and pass. The Reviewer sees a snapshot and
+can only return a verdict tied to its digest. A stale verdict or an
+unconfirmed stop blocks the result.
+
+The profile's repair limit counts additional proposals after the initial
+attempt. A repair must produce a different candidate, and every repaired
+candidate is reverified before review. Zero allows only the first attempt.
+The offline service keeps attempt accounting within one invocation. Durable
+orchestration, live agent integration and publication remain later work.
+The appliance worker remains handoff-only.
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  go test -race ./internal/acceptance -run '^TestDockerCandidateWorkflow$' -count=1 -v
+```
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |
