@@ -10,6 +10,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -30,10 +32,11 @@ const (
 )
 
 type Check struct {
-	JobID        string
-	Status       Status
-	OutputDigest string
-	Stopped      bool
+	JobID           string
+	Status          Status
+	OutputDigest    string
+	Stopped         bool
+	ExpectedFailure bool
 }
 
 type Verifier struct {
@@ -57,6 +60,34 @@ exec go "$@"
 `
 
 func (v Verifier) Run(ctx context.Context, profile execution.Profile, workspace checkout.Workspace, prepared Prepared) ([]Check, error) {
+	return v.run(ctx, profile, workspace, prepared, nil, nil)
+}
+
+type Regression struct {
+	Package string
+	Test    string
+	File    string
+	Reason  string
+}
+
+var regressionTest = regexp.MustCompile(`^Test[A-Z0-9][A-Za-z0-9_]*$`)
+var regressionFile = regexp.MustCompile(`^[A-Za-z0-9_]+_test\.go$`)
+var regressionPackage = regexp.MustCompile(`^\.(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$`)
+
+func (r Regression) Valid() bool {
+	return regressionTest.MatchString(r.Test) && regressionFile.MatchString(r.File) &&
+		regressionPackage.MatchString(r.Package) && path.Clean(r.Package) == strings.TrimPrefix(r.Package, "./") &&
+		strings.TrimSpace(r.Reason) == r.Reason && len(r.Reason) > 0 && len(r.Reason) <= 200 && !strings.ContainsAny(r.Reason, "\r\n\x00")
+}
+
+func (v Verifier) RunRegression(ctx context.Context, profile execution.Profile, workspace checkout.Workspace, prepared Prepared, overlay map[string][]byte, probe Regression) ([]Check, error) {
+	if !probe.Valid() || len(overlay) == 0 {
+		return nil, ErrManifest
+	}
+	return v.run(ctx, profile, workspace, prepared, overlay, &probe)
+}
+
+func (v Verifier) run(ctx context.Context, profile execution.Profile, workspace checkout.Workspace, prepared Prepared, overlay map[string][]byte, probe *Regression) ([]Check, error) {
 	valid, err := execution.New(profile.RepositoryID, profile.TargetBranch, profile.Settings)
 	if err != nil || valid.SchemaVersion != profile.SchemaVersion || profile.VerifierImage == "" ||
 		!workspace.VerifyDigest() || workspace.RepositoryID != profile.RepositoryID ||
@@ -74,6 +105,25 @@ func (v Verifier) Run(ctx context.Context, profile execution.Profile, workspace 
 		}
 		files[name] = data
 	}
+	overlayPaths := make(map[string]string, len(overlay))
+	for name, data := range overlay {
+		_, exists := files[name]
+		if exists || !sandbox.SafePath(name) || execution.Protected(name) || !strings.HasSuffix(name, "_test.go") || name == reserved || strings.HasPrefix(name, reserved+"/") {
+			return nil, ErrManifest
+		}
+		staged := reserved + "/acceptance/" + name
+		files[staged] = data
+		overlayPaths["/workspace/"+name] = "/base/" + staged
+	}
+	overlayManifest := reserved + "/overlay.json"
+	if probe != nil {
+		raw, err := json.Marshal(struct{ Replace map[string]string }{Replace: overlayPaths})
+		if err != nil {
+			return nil, err
+		}
+		files[overlayManifest] = raw
+	}
+
 	manifest := reserved + "/prepared"
 	files[manifest] = []byte(prepared.Digest)
 	for name, data := range prepared.files {
@@ -86,8 +136,12 @@ func (v Verifier) Run(ctx context.Context, profile execution.Profile, workspace 
 	if err != nil {
 		return nil, err
 	}
-	checks := make([]Check, 0, len(profile.Checks))
-	for _, argv := range profile.Checks {
+	commands := profile.Checks
+	if probe != nil {
+		commands = [][]string{{"go", "test", "-count=1", "-run=^" + probe.Test + "$", probe.Package}}
+	}
+	checks := make([]Check, 0, len(commands))
+	for _, argv := range commands {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return checks, err
@@ -96,6 +150,9 @@ func (v Verifier) Run(ctx context.Context, profile execution.Profile, workspace 
 		args := []string{"/bin/sh", "-c", script, "gao-go-verifier", profile.GoVersion, profile.ModuleDir, argv[1]}
 		if argv[1] == "test" {
 			args = append(args, "-json")
+			if probe != nil {
+				args = append(args, "-overlay=/base/"+overlayManifest)
+			}
 		}
 		args = append(args, argv[2:]...)
 		result, runErr := manager.Run(ctx, sandbox.Job{ID: jobID, Files: files, Argv: args, ExportPaths: []string{manifest}})
@@ -114,6 +171,7 @@ func (v Verifier) Run(ctx context.Context, profile execution.Profile, workspace 
 			return checks, ErrManifest
 		case result.ExitCode != nil && *result.ExitCode == 1:
 			check.Status = classify(argv[1], result.Stdout)
+			check.ExpectedFailure = probe != nil && check.Status == TestFailed && expectedRegression(result.Stdout, *probe)
 		default:
 			return append(checks, check), errors.Join(runErr, errors.New("Go verifier could not confirm a check result"))
 		}
@@ -145,4 +203,44 @@ func classify(command string, output []byte) Status {
 		return BuildFailed
 	}
 	return CheckFailed
+}
+
+func expectedRegression(output []byte, probe Regression) bool {
+	location := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(probe.File) + `:[1-9][0-9]*: ` + regexp.QuoteMeta("GAO_REGRESSION: "+probe.Reason) + `$`)
+	events, markers, packages := 0, 0, 0
+	var pkg string
+	for line := range bytes.Lines(output) {
+		var e struct{ Action, Test, Package, Output string }
+		if json.Unmarshal(line, &e) != nil {
+			if len(bytes.TrimSpace(line)) != 0 {
+				return false
+			}
+			continue
+		}
+		if e.Action == "build-fail" || strings.Contains(e.Output, "panic:") || strings.Contains(e.Output, "fatal error:") {
+			return false
+		}
+		if e.Action == "fail" {
+			if e.Test == "" {
+				packages++
+				continue
+			}
+			if e.Test != probe.Test {
+				return false
+			}
+			events++
+			if pkg != "" && pkg != e.Package {
+				return false
+			}
+			pkg = e.Package
+		}
+		if e.Action == "output" && e.Test == probe.Test && location.MatchString(strings.TrimRight(e.Output, "\r\n")) {
+			markers++
+			if pkg != "" && pkg != e.Package {
+				return false
+			}
+			pkg = e.Package
+		}
+	}
+	return events == 1 && markers == 1 && packages == 1 && pkg != ""
 }
