@@ -266,3 +266,13 @@ Mở [CreateManualTask.tsx](../../web/src/features/onboarding/CreateManualTask.t
 SHA từ nhánh đích và một SHA ngoài nhánh. Kiểm tra thông báo biên nhận hoặc lỗi
 ngay trong form. Test onboarding offline kiểm tra luồng tạo task trên Desktop
 và Mobile bằng GitHub fixture.
+
+### Quyền đọc repo theo project
+
+- Khái niệm → `useState` giữ lựa chọn kết nối và ID đang nhập. `useRef` giữ
+  nguyên payload và khóa idempotency nếu lần gửi cần thử lại.
+- File → `web/src/features/onboarding/RepositoryLink.tsx`.
+- Bài tập → chuyển giữa repo public và GitHub read app, rồi thử xác nhận khi
+  còn thiếu một ID.
+- Kiểm tra → nút gửi chỉ bật khi dữ liệu hợp lệ và bạn đã xác nhận. Request
+  của chế độ read app chỉ thêm ID cài đặt GitHub App.

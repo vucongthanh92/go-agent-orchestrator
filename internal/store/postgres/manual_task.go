@@ -9,14 +9,15 @@ import (
 )
 
 type ManualTaskRepository struct {
-	RepositoryID int64
-	TargetBranch string
+	RepositoryID       int64
+	ReadInstallationID int64
+	TargetBranch       string
 }
 
 func (s GitHubOwner) ManualTaskRepository(ctx context.Context, project, user string) (ManualTaskRepository, error) {
 	var binding ManualTaskRepository
 	err := s.DB.WithContext(ctx).Table("projects p").
-		Select("b.repository_id, p.target_branch").
+		Select("b.repository_id, b.read_installation_id, p.target_branch").
 		Joins("JOIN github_project_bindings b ON b.project_id=p.id AND b.org_id=p.org_id").
 		Joins("JOIN organizations o ON o.id=p.org_id AND o.archived_at IS NULL").
 		Joins("JOIN organization_members om ON om.org_id=p.org_id AND om.user_id=? AND om.role='admin'", user).

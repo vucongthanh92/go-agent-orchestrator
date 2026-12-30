@@ -7,6 +7,7 @@ services:
     environment:
       GAO_GITHUB_CLIENT_ID: "${GAO_GITHUB_CLIENT_ID:-}"
       GAO_GITHUB_CLIENT_SECRET: "${GAO_GITHUB_CLIENT_SECRET:-}"
+      GAO_GITHUB_READ_APP_CLIENT_ID: "${GAO_GITHUB_READ_APP_CLIENT_ID:-}"
     init: true
     stop_grace_period: 45s
     ports:

@@ -110,7 +110,7 @@ it('requires repository confirmation and freezes the selected ID after an uncert
   await waitFor(() => expect(select).toBeEnabled())
   await user.selectOptions(select, '7')
   expect(screen.getByRole('button', { name: 'Link repository' })).toBeDisabled()
-  await user.click(screen.getByRole('checkbox'))
+  await user.click(screen.getByRole('checkbox', { name: /^I confirm this repository/ }))
   await user.click(screen.getByRole('button', { name: 'Link repository' }))
   await screen.findByRole('alert')
   expect(select).toBeDisabled()
@@ -140,4 +140,52 @@ it('allows reconnecting GitHub while an owner session remains active', async () 
   await screen.findByRole('heading', { name: 'Reconnect GitHub' })
   expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeEnabled()
   expect(screen.queryByLabelText('First-owner setup code')).not.toBeInTheDocument()
+})
+
+it('links a repository through a read app using only the selected IDs', async () => {
+  const writes: RequestInit[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+    if (init?.method === 'POST') {
+      writes.push(init)
+      return new Response('{"id":"project-1"}')
+    }
+    return new Response('{"repositories":[],"has_more":false}')
+  })
+  const onLinked = vi.fn().mockResolvedValue(undefined)
+  render(
+    <MemoryRouter>
+      <RepositoryLink
+        csrf="synthetic-csrf"
+        project={{
+          id: 'project-1',
+          org_id: 'org-1',
+          name: 'Project',
+          name_version: 0,
+          archived_at: null,
+          lifecycle_version: 0,
+          repository: '',
+          repository_id: null,
+          enabled: false,
+        }}
+        onLinked={onLinked}
+      />
+    </MemoryRouter>,
+  )
+  const user = userEvent.setup()
+  const readApp = screen.getByRole('checkbox', { name: 'Use a configured GitHub read app' })
+  await waitFor(() => expect(readApp).toBeEnabled())
+  await user.click(readApp)
+  await user.type(screen.getByRole('textbox', { name: 'GitHub repository ID' }), '702')
+  const submit = screen.getByRole('button', { name: 'Link repository' })
+  expect(submit).toBeDisabled()
+  await user.type(screen.getByRole('textbox', { name: 'GitHub App installation ID' }), '91')
+  await user.click(screen.getByRole('checkbox', { name: /^I confirm this repository/ }))
+  await user.click(submit)
+  await waitFor(() => expect(onLinked).toHaveBeenCalledOnce())
+  expect(writes).toHaveLength(1)
+  expect(JSON.parse(String(writes[0].body))).toEqual({
+    project_id: 'project-1',
+    repository_id: 702,
+    read_installation_id: 91,
+  })
 })

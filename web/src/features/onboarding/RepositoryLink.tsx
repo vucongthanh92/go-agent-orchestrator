@@ -10,11 +10,20 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
   const [page, setPage] = useState(1)
   const [more, setMore] = useState(false)
   const [selected, setSelected] = useState('')
+  const [useReadApp, setUseReadApp] = useState(false)
+  const [repositoryID, setRepositoryID] = useState('')
+  const [installationID, setInstallationID] = useState('')
+  const repository = Number(useReadApp ? repositoryID : selected)
+  const installation = useReadApp ? Number(installationID) : 0
+  const canLink =
+    Number.isSafeInteger(repository) &&
+    repository > 0 &&
+    (!useReadApp || (Number.isSafeInteger(installation) && installation > 0))
   const [busy, setBusy] = useState(true)
   const [confirmed, setConfirmed] = useState(false)
   const [frozen, setFrozen] = useState(false)
   const [error, setError] = useState('')
-  const intent = useRef<{ key: string; repository: number } | null>(null)
+  const intent = useRef<{ key: string; repository: number; installation: number } | null>(null)
   useEffect(() => {
     let mounted = true
     void workspaceRequest<{ repositories: Repository[]; has_more: boolean }>(
@@ -53,8 +62,8 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
     }
   }
   async function link() {
-    if (!confirmed || !selected) return
-    if (!intent.current) intent.current = { key: crypto.randomUUID(), repository: Number(selected) }
+    if (!confirmed || !canLink) return
+    if (!intent.current) intent.current = { key: crypto.randomUUID(), repository, installation }
     setBusy(true)
     setFrozen(true)
     setError('')
@@ -63,7 +72,13 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
         'onboarding/repository',
         mutation(
           csrf,
-          { project_id: project.id, repository_id: intent.current.repository },
+          {
+            project_id: project.id,
+            repository_id: intent.current.repository,
+            ...(intent.current.installation
+              ? { read_installation_id: intent.current.installation }
+              : {}),
+          },
           intent.current.key,
         ),
       )
@@ -76,40 +91,84 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
   }
   return (
     <section className={styles.card}>
-      <h2>Connect a public repository</h2>
+      <h2>Connect a {useReadApp ? 'GitHub' : 'public'} repository</h2>
       <p>
         Project: {project.name || project.id}. Linking sets a stable repository identity; it does
         not create a webhook, run an agent or grant publish access.
       </p>
-      <label>
-        Public repository
-        <select
-          className={formStyles.select}
-          value={selected}
+      <label className={styles.confirm}>
+        <input
+          type="checkbox"
+          checked={useReadApp}
           disabled={busy || frozen}
           onChange={(event) => {
-            setSelected(event.target.value)
+            setUseReadApp(event.target.checked)
             setConfirmed(false)
+            setError('')
           }}
-        >
-          <option value="">Select a repository</option>
-          {rows.map((repo) => (
-            <option key={repo.id} value={repo.id}>
-              {repo.full_name}
-            </option>
-          ))}
-        </select>
+        />
+        Use a configured GitHub read app
       </label>
-      {!busy && rows.length === 0 && (
-        <p>
-          No eligible public repositories found. Private, archived and disabled repositories are
-          excluded.
-        </p>
-      )}
-      {more && (
-        <button disabled={busy} onClick={() => void loadMore()}>
-          Load more repositories
-        </button>
+      {useReadApp ? (
+        <>
+          <label>
+            GitHub repository ID
+            <input
+              inputMode="numeric"
+              value={repositoryID}
+              readOnly={busy || frozen}
+              onChange={(event) => {
+                setRepositoryID(event.target.value)
+                setConfirmed(false)
+              }}
+            />
+          </label>
+          <label>
+            GitHub App installation ID
+            <input
+              inputMode="numeric"
+              value={installationID}
+              readOnly={busy || frozen}
+              onChange={(event) => {
+                setInstallationID(event.target.value)
+                setConfirmed(false)
+              }}
+            />
+          </label>
+        </>
+      ) : (
+        <>
+          <label>
+            Public repository
+            <select
+              className={formStyles.select}
+              value={selected}
+              disabled={busy || frozen}
+              onChange={(event) => {
+                setSelected(event.target.value)
+                setConfirmed(false)
+              }}
+            >
+              <option value="">Select a repository</option>
+              {rows.map((repo) => (
+                <option key={repo.id} value={repo.id}>
+                  {repo.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!busy && rows.length === 0 && (
+            <p>
+              No eligible public repositories found. Private, archived and disabled repositories are
+              excluded.
+            </p>
+          )}
+          {more && (
+            <button disabled={busy} onClick={() => void loadMore()}>
+              Load more repositories
+            </button>
+          )}
+        </>
       )}
       <label className={styles.confirm}>
         <input
@@ -122,14 +181,14 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
       </label>
       <button
         className={styles.primary}
-        disabled={busy || !selected || !confirmed}
+        disabled={busy || !canLink || !confirmed}
         onClick={() => void link()}
       >
         {busy ? 'Loading…' : frozen ? 'Retry same repository link' : 'Link repository'}
       </button>
       {error && (
         <p role="alert" className={styles.error}>
-          {error} <Link to="/login">Reconnect GitHub</Link>
+          {error} {!useReadApp && <Link to="/login">Reconnect GitHub</Link>}
         </p>
       )}
     </section>

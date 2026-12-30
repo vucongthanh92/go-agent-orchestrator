@@ -143,19 +143,45 @@ func (s GitHubOwner) CreateProject(ctx context.Context, user, key, org, name str
 		return id, nil
 	})
 }
-func (s GitHubOwner) LinkRepository(ctx context.Context, user, key, project string, repo gh.PublicRepository) (string, error) {
-	if err := repo.Validate(); err != nil {
-		return "", err
+
+type repositoryLinkProject struct {
+	OrgID, RepoProvider, CanonicalURL string
+}
+
+func (s GitHubOwner) AuthorizeRepositoryLink(ctx context.Context, project, user string) error {
+	return authorizeRepositoryLink(s.DB.WithContext(ctx), project, user, &repositoryLinkProject{}, false)
+}
+
+func authorizeRepositoryLink(tx *gorm.DB, project, user string, row *repositoryLinkProject, lock bool) error {
+	query := tx.Table("projects").Where("id=? AND archived_at IS NULL", project)
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
-	var p struct{ OrgID, RepoProvider, CanonicalURL string }
-	return s.mutate(ctx, user, key, []any{"repository", project, repo.ID, repo.HTMLURL, repo.DefaultBranch}, func(tx *gorm.DB) error {
-		if err := tx.Table("projects").Where("id=?", project).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&p).Error; err != nil {
-			return ErrForbidden
+	if err := query.Take(row).Error; err != nil {
+		return ErrForbidden
+	}
+	if err := orgAdmin(tx, row.OrgID, user); err != nil {
+		return err
+	}
+	return requireLead(tx, project, user)
+}
+
+func (s GitHubOwner) LinkRepository(ctx context.Context, user, key, project string, repo gh.PublicRepository, installationID int64) (string, error) {
+	if installationID == 0 {
+		if err := repo.Validate(); err != nil {
+			return "", err
 		}
-		if err := orgAdmin(tx, p.OrgID, user); err != nil {
-			return err
-		}
-		return requireLead(tx, project, user)
+	}
+	if installationID < 0 {
+		return "", ErrForbidden
+	}
+	var p repositoryLinkProject
+	intent := []any{"repository", project, repo.ID, repo.HTMLURL, repo.DefaultBranch}
+	if installationID > 0 {
+		intent = append(intent, installationID)
+	}
+	return s.mutate(ctx, user, key, intent, func(tx *gorm.DB) error {
+		return authorizeRepositoryLink(tx, project, user, &p, true)
 	}, func(tx *gorm.DB) (string, error) {
 		var bindings int64
 		if err := tx.Table("github_project_bindings").Where("project_id=? OR (org_id=? AND repository_id=?)", project, p.OrgID, repo.ID).Count(&bindings).Error; err != nil {
@@ -172,7 +198,7 @@ func (s GitHubOwner) LinkRepository(ctx context.Context, user, key, project stri
 			return "", inbox.ErrConflict
 		}
 		// Existing bootstrap projects retain their external ID, branch, policy, quota and runs.
-		return project, tx.Exec("INSERT INTO github_project_bindings(project_id,org_id,repository_id) VALUES(?,?,?)", project, p.OrgID, repo.ID).Error
+		return project, tx.Exec("INSERT INTO github_project_bindings(project_id,org_id,repository_id,read_installation_id) VALUES(?,?,?,?)", project, p.OrgID, repo.ID, installationID).Error
 	})
 }
 func (s GitHubOwner) Activate(ctx context.Context, token, project string) error {
