@@ -20,6 +20,7 @@ import (
 var ErrCommitUnverified = errors.New("commit is not reachable from the linked target branch")
 
 var errGitHubNotFound = errors.New("GitHub resource not found")
+var errResponseTooLarge = errors.New("GitHub response is too large")
 
 var ErrLogin = errors.New("GitHub authorization unavailable; sign in again")
 var ErrPublicRepository = errors.New("a valid public GitHub repository is required")
@@ -82,45 +83,64 @@ func (o OAuth) request(ctx context.Context, method, endpoint, token string, form
 }
 
 func (o OAuth) doRequest(ctx context.Context, method, endpoint, token, contentType string, body io.Reader, status int, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	data, _, err := o.read(ctx, call{method: method, endpoint: endpoint, token: token, contentType: contentType, body: body, status: status, limit: 2 << 20, timeout: 6 * time.Second})
 	if err != nil {
-		return ErrLogin
-	}
-	req.Header.Set("Accept", "application/json")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if contentType != "application/x-www-form-urlencoded" {
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
-	}
-	req.Header.Set("User-Agent", "go-agent-orchestrator")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	client := &http.Client{Transport: o.Transport, Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
-	if err != nil {
-		return ErrLogin
-	}
-	defer res.Body.Close()
-	if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusForbidden && (res.Header.Get("Retry-After") != "" || res.Header.Get("X-RateLimit-Remaining") == "0")) {
-		return errors.Join(ErrLogin, inbox.ProviderRetry(res.Header, time.Now()))
-	}
-	if res.StatusCode == http.StatusNotFound {
-		return errors.Join(ErrLogin, errGitHubNotFound)
-	}
-	if res.StatusCode != status {
-		return ErrLogin
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20+1))
-	if err != nil || len(data) > 2<<20 {
-		return ErrLogin
+		return err
 	}
 	if json.Unmarshal(data, out) != nil {
 		return ErrLogin
 	}
 	return nil
+}
+
+type call struct {
+	method, endpoint, token, contentType string
+	body                                 io.Reader
+	status                               int
+	limit                                int64
+	timeout                              time.Duration
+}
+
+func (o OAuth) read(ctx context.Context, c call) ([]byte, http.Header, error) {
+	req, err := http.NewRequestWithContext(ctx, c.method, c.endpoint, c.body)
+	if err != nil {
+		return nil, nil, ErrLogin
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.contentType != "" {
+		req.Header.Set("Content-Type", c.contentType)
+	}
+	if c.contentType != "application/x-www-form-urlencoded" {
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
+	}
+	req.Header.Set("User-Agent", "go-agent-orchestrator")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	client := &http.Client{Transport: o.Transport, Timeout: c.timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, nil, ErrLogin
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusForbidden && (res.Header.Get("Retry-After") != "" || res.Header.Get("X-RateLimit-Remaining") == "0")) {
+		return nil, nil, errors.Join(ErrLogin, inbox.ProviderRetry(res.Header, time.Now()))
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return nil, nil, errors.Join(ErrLogin, errGitHubNotFound)
+	}
+	if res.StatusCode != c.status {
+		return nil, nil, ErrLogin
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, c.limit+1))
+	if err != nil {
+		return nil, nil, ErrLogin
+	}
+	if int64(len(data)) > c.limit {
+		return nil, nil, errors.Join(ErrLogin, errResponseTooLarge)
+	}
+	return data, res.Header, nil
 }
 func (o OAuth) Exchange(ctx context.Context, code, verifier string) (LoginGrant, error) {
 	var result struct {

@@ -13,6 +13,16 @@ import (
 const maxArchive = 16 << 20
 const maxFiles = 2048
 
+// MaxEntries counts files and directories. MaxInputBytes is the largest input
+// that still leaves room for a changed workspace.
+const (
+	MaxEntries    = maxFiles
+	MaxInputBytes = maxArchive / 2
+)
+
+// SafePath reports whether a workspace may contain this file.
+func SafePath(name string) bool { return safePath(name) }
+
 func safePath(name string) bool {
 	if name == "" || len(name) > 512 || strings.ContainsAny(name, "\\\x00") || strings.HasPrefix(name, "/") || path.Clean(name) != name || name == "." || name == ".." || strings.HasPrefix(name, "../") {
 		return false
@@ -37,7 +47,7 @@ func pack(files map[string][]byte, base bool) ([]byte, error) {
 			return nil, errors.New("unsafe workspace path")
 		}
 		total += len(data)
-		if total > maxArchive/2 {
+		if total > MaxInputBytes {
 			return nil, ErrOutputLimit
 		}
 		names = append(names, name)
