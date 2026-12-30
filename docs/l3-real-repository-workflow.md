@@ -345,6 +345,32 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   go test -race ./internal/acceptance -run '^TestDockerCandidateWorkflow$' -count=1 -v
 ```
 
+## Slice 6: trusted draft publication (#104)
+
+The trusted publisher stages the verified candidate and its exact file edits
+in PostgreSQL. The existing owner approval gate must authorize its candidate
+digest before publication. The publisher checks the current policy, approvals,
+linked repository ID, target branch and separate GitHub publish App grant.
+
+The publisher creates a commit from the pinned base tree using the real paths,
+including explicit deletions. Each run reserves one branch. Retries confirm
+the branch head and reconcile the matching draft by repository, head, base
+and commit. A durable record marks the intent before sending the create
+request. If its outcome is ambiguous and GitHub has yet to show the matching
+PR, the publisher waits for reconciliation. It never sends a second create
+request for that operation. A moved base or changed branch/PR head requires
+owner review.
+
+This slice exercises the trusted service offline with a mocked GitHub API.
+The appliance worker stays handoff-only. Live publication and wiring the
+service into appliance execution remain separate.
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  TEST_CASE=draft-publisher TEST_DATABASE_URL='your-local-test-connection' \
+  TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |

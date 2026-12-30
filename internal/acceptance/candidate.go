@@ -81,6 +81,7 @@ type CandidateEvidence struct {
 	Review          Review
 	Repairs         int
 	Verified        bool
+	publicationSeal string
 }
 
 func sealEvidence(binding Binding, e Evidence) string {
@@ -179,6 +180,7 @@ func (s Service) RunCandidate(ctx context.Context, frozen Frozen, profile execut
 			return checkout.Workspace{}, result, err
 		}
 		result.Verified = true
+		result.publicationSeal = digest([]any{b, result})
 		return candidate, result, nil
 	}
 	return checkout.Workspace{}, result, ErrRepairLimit
