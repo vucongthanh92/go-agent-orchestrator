@@ -1,7 +1,8 @@
 # L3 real repository workflow
 
-**Status:** proposed plan, awaiting owner review (#91). Nothing in this
-document is implemented unless it is listed under the baseline.
+**Status:** in progress. The owner approved starting this plan on 2026-12-30.
+Slice 1 (#94) is implemented and described below. Later slices are not
+implemented unless they are listed under the baseline.
 Progress is tracked in the
 [L3 Wiki plan](https://github.com/vucongthanh92/go-agent-orchestrator/wiki/L3-Real-Repository-Workflow).
 Release scope and phase gates come from the
@@ -70,7 +71,7 @@ Each project gets a versioned profile that the owner approves. Its digest is
 part of the plan approval, so a change invalidates later approvals.
 
 - Repository ID and target branch come from the existing L2 binding.
-- Go version, module directory and digest-pinned verifier image.
+- Go version and module directory. Slice 3 adds the digest-pinned verifier image.
 - Named check commands stored as argument lists. The default set is
   `go test ./...`, `go test -race ./...` and `go vet ./...`. Text from an issue
   or model never becomes a command.
@@ -158,6 +159,57 @@ isolation is the largest uncertainty, so review the estimate after slice 5.
 
 L3 uses the existing approval and publication API with an owner token. The full
 approval, diff and run screens belong to L4.
+
+## Slice 1: execution profile (#94)
+
+In Workspace, select an active linked project and open **Execution profile**.
+The form starts with suggested values. They become active only after the owner
+approves and saves them.
+
+| Setting | Rule |
+| --- | --- |
+| Go version | Full version, for example `1.27.5` |
+| Module directory | One path inside the repository; `.` is the root |
+| Checks | 1–8 `go test`, `go vet` or `go build` commands, at least one `go test`. Each names a local package such as `./...` |
+| Check flags | `-tags` for all; `-race` for test and build; `-short`, `-v`, `-count` and `-run` for test. Write values as `-count=1` |
+| Allowed paths | Files or directories inside the module that a candidate may change |
+| Denied paths | Exceptions inside the allowed paths |
+| Limits | Files, bytes, check time, memory, processes and repairs, within sandbox bounds |
+
+Workspace shows the main limits and keeps the saved values. The API can change
+them. The server adds the repository ID and target branch from the project
+binding, and the browser cannot set them. CI configuration, Git metadata and
+common credential files are always protected, even when `.` is allowed.
+Enforcement on candidate files comes with slice 5.
+
+`GET` and `POST /v1/ui/workspace/projects/{project_id}/execution-profile` need
+the owner session. Saving also needs CSRF, an idempotency key and
+`expected_revision`. Invalid settings return HTTP 422 with a reason. A stale
+revision or a run in `PUBLISHING` returns HTTP 409.
+
+The profile is stored in the project's policy version, so no migration is
+needed. Each run keeps the policy version from its intake, and every approval
+already checks that policy digest. As a result:
+
+- Saving a changed profile moves waiting runs to `NEEDS_HUMAN` with
+  `POLICY_CHANGED` and requests cancellation of active runs.
+- Saving equal settings adds no revision and stops nothing.
+- Team settings updates keep the profile.
+- A task accepted before the profile stays handoff only.
+
+Run status and Workspace history show `fixture`, `repository` or `handoff`.
+`repository` means that the run is bound to a profile. The appliance worker
+still hands every run to a person.
+
+The verifier image digest joins the profile in slice 3, when a general verifier
+exists. Until then a profile alone cannot start execution.
+
+Run the offline database test with a disposable schema:
+
+```sh
+TEST_CASE=execution-profile TEST_DATABASE_URL='your-local-test-connection' \
+  TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
 
 ## Owner decisions
 

@@ -81,6 +81,7 @@
   color: var(--muted);
   margin: 18px 0;
 }
+.page textarea,
 .page input:not([type='checkbox']) {
   width: 100%;
   min-width: 0;

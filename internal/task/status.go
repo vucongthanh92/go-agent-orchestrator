@@ -13,6 +13,7 @@ type RunStatus struct {
 	TestsDigest       *string    `json:"tests_digest"`
 	PolicyDigest      string     `json:"policy_digest"`
 	StopReason        *string    `json:"stop_reason"`
+	Execution         string     `json:"execution,omitempty"` // fixture, repository or handoff
 	CancelRequestedAt *time.Time `json:"cancel_requested_at"`
 }
 

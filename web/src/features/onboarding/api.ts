@@ -37,7 +37,8 @@ export type Workspace = {
 export type Repository = { id: number; full_name: string; html_url: string; default_branch: string }
 export class WorkspaceError extends Error {
   status: number
-  constructor(status: number) {
+  detail: string
+  constructor(status: number, detail = '') {
     super(
       status === 401
         ? 'Sign in again to continue.'
@@ -50,6 +51,7 @@ export class WorkspaceError extends Error {
               : 'Workspace request could not be confirmed. Refresh before creating another resource.',
     )
     this.status = status
+    this.detail = detail
   }
 }
 export async function workspaceRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -59,7 +61,10 @@ export async function workspaceRequest<T>(path: string, init: RequestInit = {}):
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),
   })
-  if (!response.ok) throw new WorkspaceError(response.status)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    throw new WorkspaceError(response.status, typeof body?.error === 'string' ? body.error : '')
+  }
   return response.json() as Promise<T>
 }
 export function mutation(csrf: string, body: unknown, key?: string): RequestInit {
