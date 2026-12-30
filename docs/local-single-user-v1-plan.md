@@ -123,6 +123,9 @@ Estimated planning effort: **17–26 focused working days** (L0 2–3, L1 2–4,
 
 ### L3 sequencing detail
 
+The proposed slices, contracts and owner decisions are in the
+[L3 real repository workflow plan](l3-real-repository-workflow.md).
+
 1. Define target real-repository contract: Go project with validated test/build commands, finite allowlisted workspace, immutable base/ref, dependency strategy (prebuild/download in a trusted controlled step, verifier offline), no private production secrets.
 2. Codex first: solve the current native role/tool contract safely; test offline and then approved native. For Developer integrate a least-privilege model channel with bounded code-writing tools. No native activation until contract passes.
 3. Claude next: reuse existing restricted/no-tools native evidence but revalidate Linux/container auth + cancellation. Gemini/Antigravity next: implement separate protocol from documented current CLI, test structured outputs and real stop; do not assume CLI EOF means cancellation. OpenCode last: preserve pinned existing adapter and revalidate in the target release.
