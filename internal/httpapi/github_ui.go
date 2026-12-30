@@ -25,6 +25,7 @@ const flowCookie = "gao_github_flow"
 const callbackPath = "/v1/ui/auth/github/callback"
 
 type GitHubLogin interface {
+	VerifyPublicIssues(context.Context, string, int64) error
 	VerifyCommit(context.Context, string, int64, string, string) error
 	Authorize(state, verifier string) string
 	Exchange(context.Context, string, string) (gh.LoginGrant, error)
@@ -32,6 +33,7 @@ type GitHubLogin interface {
 	Repository(context.Context, string, int64) (gh.PublicRepository, error)
 }
 type GitHubRepositoryReader interface {
+	VerifyIssues(context.Context, int64, int64) error
 	Repository(context.Context, int64, int64) (gh.PublicRepository, error)
 	VerifyCommit(context.Context, int64, int64, string, string) error
 }
@@ -41,12 +43,13 @@ type GitHubPublishGrantVerifier interface {
 }
 
 type GitHubUIConfig struct {
-	PublishGrants  GitHubPublishGrantVerifier
-	RepositoryRead GitHubRepositoryReader
-	Local          LocalUIConfig
-	Callback       string
-	Login          GitHubLogin
-	Vault          *auth.Vault
+	JiraConnections JiraSourceVerifier
+	PublishGrants   GitHubPublishGrantVerifier
+	RepositoryRead  GitHubRepositoryReader
+	Local           LocalUIConfig
+	Callback        string
+	Login           GitHubLogin
+	Vault           *auth.Vault
 }
 
 func namedCookie(r *http.Request, name string) string {
@@ -501,6 +504,7 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		}
 		writeJSON(w, 200, map[string]string{"id": id})
 	}))
+	registerTaskSourceRoutes(mux, cfg, store, protected, requestKey, fail)
 	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/publish-grant", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 		project := r.PathValue("project_id")
 		var input struct {

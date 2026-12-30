@@ -82,9 +82,60 @@ current access, or remove access in GitHub to revoke the grant at its source.
 
 Grant enrollment leaves run state and approvals untouched. The appliance
 worker remains in handoff-only mode. Live publication with a fresh grant,
-human approval and verified evidence is L3 work. GitHub/Jira source sync
-remains in L2.
+human approval and verified evidence is L3 work.
 
 See the GitHub documentation for [installation token scope](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) and [pull request permissions](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request).
+
+## Task source connections (#86)
+
+Select an active linked project in Workspace and open **Task sources**.
+A connection records its project, provider identity, last check time and
+result. **Verified** means the last read probe succeeded. **Recheck** evaluates
+the saved target again and records **Unavailable** if it can no longer be
+verified. An unconfigured source has no successful setup on record.
+
+- **GitHub Issues** uses the immutable repository ID already linked to the
+  project. For a public OAuth binding, it uses the existing public read path.
+  For a GitHub App binding, enable **Issues: Read-only** on the read App and
+  accept the change in the installation. The API checks with a short-lived
+  token scoped to Issues read for that repository.
+- **Jira Cloud** uses a configured Atlassian Cloud ID and a numeric Jira
+  project ID. Use scoped Jira API tokens with read access, such as
+  `read:jira-work`, and restrict the associated account to Browse Projects
+  and the issue access it needs. The API verifies the project ID and checks
+  issue search access through the fixed Atlassian Cloud gateway.
+
+Provision Jira credentials in a private JSON file outside the repository.
+Each entry covers one Cloud ID:
+
+```json
+[
+  {
+    "cloud_id": "55555555-5555-4555-8555-555555555555",
+    "email": "jira-reader@example.test",
+    "token": "replace-with-scoped-token"
+  }
+]
+```
+
+Copy the file into the running appliance's state volume before enabling Jira.
+Set `JIRA_CONNECTIONS_PATH` to your local credential file:
+
+```sh
+docker compose --env-file .env -f deployments/appliance.compose.yaml exec -T -u postgres appliance \
+  sh -c 'umask 077; set -C; cat > /var/lib/gao/config/jira-connections.json' < "$JIRA_CONNECTIONS_PATH"
+```
+
+Set `GAO_JIRA_CONNECTIONS_ENABLED=true` in `.env` and recreate the appliance
+with the same Compose project. For a standalone API, point
+`GAO_JIRA_CONNECTIONS_FILE` at the private file. In Workspace, select
+**Connect Jira Cloud** with the provisioned Cloud ID and project ID.
+See the [Atlassian scoped token guide](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/)
+and [Jira project API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/).
+
+Source connection checks do not register webhooks or import tickets. Existing
+signed webhook setup and Inbox conversion continue to use their existing
+configuration. Source synchronization and backfill remain a separate L2
+slice. The appliance worker remains handoff-only.
 
 Plans and milestones are tracked in the [GitHub Wiki](https://github.com/vucongthanh92/go-agent-orchestrator/wiki).

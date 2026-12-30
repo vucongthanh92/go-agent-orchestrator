@@ -24,10 +24,13 @@ import (
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/auth"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
 	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/integration/jira"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
 	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
 )
+
+const fixtureCloudID = "55555555-5555-4555-8555-555555555555"
 
 type offlineGitHub struct {
 	mu             sync.Mutex
@@ -35,6 +38,9 @@ type offlineGitHub struct {
 	exchanges      int
 	readMints      int
 	readFailure    string
+	issuesFailure  bool
+	jiraFailure    string
+	jiraRequests   int
 	publishMints   int
 	publishFailure string
 }
@@ -72,13 +78,20 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		body = fmt.Sprintf(`{"status":"diverged","merge_base_commit":{"sha":%q}}`, strings.Repeat("c", 40))
 	case r.URL.String() == "https://api.github.com/repositories/702":
 		body = `{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}`
+	case r.URL.String() == "https://api.github.com/repos/fixture/public/issues?state=all&per_page=1" && r.Header.Get("Authorization") == "Bearer offline-owner-token":
+		body = `[]`
+		if f.issuesFailure {
+			status = 403
+		}
+	case r.URL.String() == "https://api.github.com/repos/fixture/private/issues?state=all&per_page=1" && r.Header.Get("Authorization") == "Bearer offline-private-issues":
+		body = `[]`
 	case r.URL.String() == "https://api.github.com/app/installations/91/access_tokens" && r.Method == "POST":
 		f.readMints++
 		var grant struct {
 			Repositories []int64           `json:"repository_ids"`
 			Permissions  map[string]string `json:"permissions"`
 		}
-		if json.NewDecoder(r.Body).Decode(&grant) != nil || len(grant.Repositories) != 1 || grant.Repositories[0] != 702 || len(grant.Permissions) != 1 || grant.Permissions["contents"] != "read" || strings.Count(r.Header.Get("Authorization"), ".") != 2 {
+		if json.NewDecoder(r.Body).Decode(&grant) != nil || len(grant.Repositories) != 1 || grant.Repositories[0] != 702 || len(grant.Permissions) != 1 || (grant.Permissions["contents"] != "read" && grant.Permissions["issues"] != "read") || strings.Count(r.Header.Get("Authorization"), ".") != 2 {
 			return nil, fmt.Errorf("unexpected repository grant scope")
 		}
 		status = 201
@@ -92,8 +105,13 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		case "write":
 			permissions = `{"contents":"read","pull_requests":"write","metadata":"read"}`
 		}
-		body = fmt.Sprintf(`{"token":"offline-private-read","expires_at":%q,"permissions":%s}`, expires.UTC().Format(time.RFC3339), permissions)
-	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-private-read":
+		token := "offline-private-read"
+		if grant.Permissions["issues"] == "read" {
+			token = "offline-private-issues"
+			permissions = `{"issues":"read","metadata":"read"}`
+		}
+		body = fmt.Sprintf(`{"token":%q,"expires_at":%q,"permissions":%s}`, token, expires.UTC().Format(time.RFC3339), permissions)
+	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && (r.Header.Get("Authorization") == "Bearer offline-private-read" || r.Header.Get("Authorization") == "Bearer offline-private-issues"):
 		body = `{"total_count":1,"repositories":[{"id":702,"full_name":"fixture/private","html_url":"https://github.com/fixture/private","default_branch":"main","private":true}]}`
 		if f.readFailure == "wrong-repo" {
 			body = strings.Replace(body, "702", "703", 1)
@@ -146,6 +164,32 @@ func (f *offlineGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	case r.URL.String() == "https://api.github.com/installation/repositories?per_page=2" && r.Method == "GET" && r.Header.Get("Authorization") == "Bearer offline-publish-701":
 		body = `{"total_count":1,"repositories":[{"id":701,"full_name":"fixture/public","html_url":"https://github.com/fixture/public","default_branch":"main"}]}`
+	case r.URL.Host == "api.atlassian.com" && r.Method == http.MethodGet:
+		f.jiraRequests++
+		email, token, ok := r.BasicAuth()
+		if !ok || email != "fixture@example.test" || token != "offline-jira-token" {
+			return nil, fmt.Errorf("Jira credential scope rejected")
+		}
+		switch r.URL.Path {
+		case "/ex/jira/" + fixtureCloudID + "/rest/api/3/project/10001":
+			body = `{"id":"10001"}`
+			switch f.jiraFailure {
+			case "wrong-project":
+				body = `{"id":"10002"}`
+			case "revoked":
+				status = 401
+			}
+		case "/ex/jira/" + fixtureCloudID + "/rest/api/3/search/jql":
+			if r.URL.Query().Get("jql") != "project = 10001" || r.URL.Query().Get("maxResults") != "1" || r.URL.Query().Get("fields") != "project" {
+				return nil, fmt.Errorf("Jira search must be limited to the verified project")
+			}
+			body = `{"issues":[]}`
+			if f.jiraFailure == "issues-denied" {
+				status = 403
+			}
+		default:
+			return nil, fmt.Errorf("unexpected Jira endpoint")
+		}
 	default:
 		return nil, fmt.Errorf("unexpected offline provider endpoint")
 	}
@@ -212,7 +256,11 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader, PublishGrants: publishVerifier})
+	jiraConnections, err := jira.NewConnections(strings.NewReader(`[{"cloud_id":"`+fixtureCloudID+`","email":"fixture@example.test","token":"offline-jira-token"}]`), fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewGitHubUI(db, GitHubUIConfig{Local: LocalUIConfig{Origin: origin}, Callback: origin + callbackPath, Vault: vault, Login: login, RepositoryRead: reader, PublishGrants: publishVerifier, JiraConnections: jiraConnections})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,6 +547,55 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	}
 	if strings.Contains(workspace.Body.String(), "installation_id") || strings.Contains(workspace.Body.String(), "offline-publish-") {
 		t.Fatal("publish credentials or installation metadata returned to the browser")
+	}
+
+	sourcesPath := "workspace/projects/" + project + "/task-sources"
+	privateSourcesPath := "workspace/projects/" + privateProject + "/task-sources"
+	jiraBody := fmt.Sprintf(`{"cloud_id":%q,"jira_project_id":10001}`, fixtureCloudID)
+	assertCode(mutation("workspace/projects/"+foreignProject+"/task-sources/jira", jiraBody, "cross-project-source"), 403)
+	assertCode(perform("POST", "/v1/ui/"+sourcesPath+"/jira", jiraBody, "", "source-no-csrf", owner), 403)
+	assertCode(mutation(sourcesPath+"/jira", strings.Replace(jiraBody, fixtureCloudID, "77777777-7777-4777-8777-777777777777", 1), "unknown-cloud"), 503)
+	if fake.jiraRequests != 0 {
+		t.Fatal("Jira contacted for unauthorized project, request or site")
+	}
+	assertCode(mutation(sourcesPath+"/github", `{"repository_id":702}`, "wrong-repo-source"), 400)
+	assertCode(mutation(sourcesPath+"/github", "{}", "github-source"), 200)
+	assertCode(mutation(privateSourcesPath+"/github", "{}", "private-github-source"), 200)
+	for _, failure := range []string{"wrong-project", "revoked", "issues-denied"} {
+		fake.jiraFailure = failure
+		assertCode(mutation(sourcesPath+"/jira", jiraBody, "jira-source"), 503)
+	}
+	fake.jiraFailure = ""
+	assertCode(mutation(sourcesPath+"/jira", jiraBody, "jira-source"), 200)
+	assertCode(mutation(sourcesPath+"/jira", jiraBody, "jira-source"), 200)
+	assertCode(mutation(sourcesPath+"/jira", strings.Replace(jiraBody, "10001", "10002", 1), "jira-source"), 503)
+	fake.issuesFailure, fake.jiraFailure = true, "revoked"
+	assertCode(mutation(sourcesPath+"/github/check", "{}", ""), 200)
+	assertCode(mutation(sourcesPath+"/jira/check", "{}", ""), 200)
+	sourceStatus := perform("GET", "/v1/ui/"+sourcesPath, "", "", "", owner)
+	assertCode(sourceStatus, 200)
+	var connectionStatus struct {
+		Connections []postgres.TaskSourceConnection `json:"connections"`
+	}
+	if err := json.Unmarshal(sourceStatus.Body.Bytes(), &connectionStatus); err != nil || len(connectionStatus.Connections) != 2 {
+		t.Fatal("expected project-scoped source status", err)
+	}
+	for _, row := range connectionStatus.Connections {
+		if row.Available || row.CheckedAt.IsZero() {
+			t.Fatal("failed checks must be visible", row)
+		}
+	}
+	if strings.Contains(sourceStatus.Body.String(), "offline-jira-token") || strings.Contains(sourceStatus.Body.String(), "fixture@example.test") {
+		t.Fatal("Jira credentials leaked to browser")
+	}
+	fake.issuesFailure, fake.jiraFailure = false, ""
+	assertCode(mutation(sourcesPath+"/jira/check", "{}", ""), 200)
+	assertCode(mutation(sourcesPath+"/github/check", "{}", ""), 200)
+	if row, err := store.TaskSourceConnection(t.Context(), project, "jira"); err != nil || !row.Available || row.ExternalID != 10001 {
+		t.Fatal("expected original Jira target to recover", row, err)
+	}
+	if rows, err := store.TaskSourceConnections(t.Context(), privateProject, current.UserID); err != nil || len(rows) != 1 || rows[0].ExternalID != 702 {
+		t.Fatal("source connection leaked across projects", rows, err)
 	}
 
 	privatePath := "workspace/projects/" + privateProject + "/tasks"

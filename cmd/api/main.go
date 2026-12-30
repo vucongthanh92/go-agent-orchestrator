@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/auth"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/httpapi"
 	gh "github.com/vucongthanh92/go-agent-orchestrator/internal/integration/github"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/integration/jira"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/webui"
 	webassets "github.com/vucongthanh92/go-agent-orchestrator/web"
@@ -99,6 +101,17 @@ func run(ctx context.Context) error {
 					return verifierErr
 				}
 				githubUI.PublishGrants = verifier
+			}
+			if credentialFile := os.Getenv("GAO_JIRA_CONNECTIONS_FILE"); credentialFile != "" {
+				data, fileErr := loadPrivateConfig(credentialFile, 64<<10)
+				if fileErr != nil {
+					return errors.New("Jira credentials require a private connections file")
+				}
+				connections, connectionErr := jira.NewConnections(bytes.NewReader(data), nil)
+				if connectionErr != nil {
+					return connectionErr
+				}
+				githubUI.JiraConnections = connections
 			}
 			local, localErr = httpapi.NewGitHubUI(db, githubUI)
 		} else {
@@ -197,13 +210,17 @@ func run(ctx context.Context) error {
 }
 
 func loadGitHubAppKey(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32<<10 {
-		return nil, errors.New("GitHub App key requires a private regular PEM file")
-	}
-	key, err := os.ReadFile(path)
+	key, err := loadPrivateConfig(path, 32<<10)
 	if err != nil {
-		return nil, errors.New("cannot load GitHub App key")
+		return nil, errors.New("GitHub App key requires a readable private regular PEM file")
 	}
 	return key, nil
+}
+
+func loadPrivateConfig(path string, maxSize int64) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > maxSize {
+		return nil, errors.New("configuration requires a private regular file")
+	}
+	return os.ReadFile(path)
 }

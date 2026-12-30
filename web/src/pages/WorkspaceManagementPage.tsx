@@ -8,6 +8,7 @@ import {
   type Workspace,
 } from '../features/onboarding/api'
 import { LifecycleControl } from '../features/onboarding/LifecycleControl'
+import { TaskSources } from '../features/onboarding/TaskSources'
 import { ProjectHistory } from '../features/onboarding/ProjectHistory'
 import { EditName } from '../features/onboarding/EditName'
 import { CreateManualTask } from '../features/onboarding/CreateManualTask'
@@ -327,6 +328,14 @@ export function WorkspaceManagementPage() {
                 onChanged={refresh}
               />
             )}
+          {selected?.enabled && selected.repository_id && !selected.archived_at && (
+            <TaskSources
+              key={selected.id}
+              project={selected.id}
+              csrf={session.csrf_token}
+              disabled={busy || editing !== null}
+            />
+          )}
           {selected && <ProjectHistory key={selected.id} project={selected.id} />}
           {session.active_project_id && (
             <p>
