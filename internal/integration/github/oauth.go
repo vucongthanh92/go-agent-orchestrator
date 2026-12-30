@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/inbox"
 )
 
 var ErrCommitUnverified = errors.New("commit is not reachable from the linked target branch")
@@ -102,6 +104,9 @@ func (o OAuth) doRequest(ctx context.Context, method, endpoint, token, contentTy
 		return ErrLogin
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusForbidden && (res.Header.Get("Retry-After") != "" || res.Header.Get("X-RateLimit-Remaining") == "0")) {
+		return errors.Join(ErrLogin, inbox.ProviderRetry(res.Header, time.Now()))
+	}
 	if res.StatusCode == http.StatusNotFound {
 		return errors.Join(ErrLogin, errGitHubNotFound)
 	}
