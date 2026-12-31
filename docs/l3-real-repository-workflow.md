@@ -548,6 +548,31 @@ production egress remain separate from this probe.
 - [Official release and artifact](https://github.com/openai/codex/releases/tag/rust-v0.180.0)
 - [Codex custom provider configuration](https://developers.openai.com/codex/config-reference)
 
+## Slice 9b follow-up: Text tool denial and Bubblewrap (#120)
+
+The Text probe for 0.180.0 disables `shell_tool`, `view_image`, `goals`,
+and `send_message_to_user_async`, and sets
+`tools.experimental_request_user_input.enabled=false`. The offline Responses
+fixture requires an empty tool catalog and an explicit unsupported-call result
+for the injected shell request. The probe also checks that the workspace
+remains unchanged. This configuration is confined to the test harness.
+
+The Developer probe retains `workspace-write` and all Docker isolation
+settings. Bubblewrap remains blocked. An unprivileged `unshare --user` control
+in the same container returns `Operation not permitted`. In the observed
+Docker Desktop environment, `user.max_user_namespaces` was 31880,
+`kernel.unprivileged_userns_clone` was 1, seccomp filtering and
+`NoNewPrivs` were enabled, and effective capabilities were empty. The control
+establishes the denial under the current container policy. It does not
+isolate the specific kernel or runtime rule responsible. The Developer
+candidate gate still fails, and native dispatch remains disabled.
+
+The script runs both probes by default. Set `GAO_CODEX_PROBE_CASE=text` or
+`GAO_CODEX_PROBE_CASE=developer` to reproduce one check independently.
+
+- [Pinned Codex source](https://github.com/openai/codex/tree/rust-v0.180.0)
+- [Docker default seccomp policy](https://docs.docker.com/engine/security/seccomp/)
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |
