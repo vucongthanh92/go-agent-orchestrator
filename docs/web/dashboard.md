@@ -79,3 +79,23 @@ without a matching item shows its short ID.
 ## Deferred
 
 Dark mode, a Kanban board, charts and keyboard shortcuts are outside this issue.
+
+## Check evidence
+
+Run locally on this branch, rebased onto `7c1c091`:
+
+| Command | Result |
+|---|---|
+| `npm run check` | Passed, 56 unit tests |
+| `npx playwright test` | 18 passed, 4 skipped (opt-in live cases, run below) |
+| `TEST_CASE=github-ui bash scripts/test-postgres.sh` | Passed, desktop and mobile Chromium with a disposable PostgreSQL |
+| `TEST_CASE=ui bash scripts/test-postgres.sh` | Passed, paired desktop and mobile Inbox flow |
+| `go vet ./...` | Passed |
+| `go test ./... -count=1` and `go test -race ./... -count=1` | Passed |
+| `go test -race -tags webassets ./internal/webui ./web -count=1` | Passed |
+
+`e2e/layout.spec.ts` checks that no page scrolls sideways at 1344x756, 1440x900 and
+390x844. It uses mocked API replies.
+
+Not checked: real GitHub OAuth consent, the installed appliance, a real coding run,
+Firefox, Safari and a screen reader.
