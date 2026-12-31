@@ -26,6 +26,7 @@ func main() {
 	once := flag.Bool("once", false, "attempt one claim, then exit")
 	handoff := flag.Bool("handoff-only", false, "explicitly send claimed runs to NEEDS_HUMAN")
 	recovery := flag.Bool("runner-recovery-only", false, "reconcile the isolated RunnerManager journal without claiming runs")
+	dispatch := flag.Bool("appliance-runner-dispatch", false, "dispatch the approved offline fixture through RunnerManager")
 	fixture := flag.Bool("fixture-workflow", false, "run the deterministic duplicate-credit workflow with team quotas")
 	assigned := flag.String("assigned-cli-config", "", "trusted task-role CLI configuration; enables assigned workflow")
 	live := flag.Bool("live-workflow", false, "explicitly enable billed synthetic OpenCode workflow")
@@ -36,13 +37,13 @@ func main() {
 	root := flag.String("runner-state-dir", "", "absolute private durable sandbox journal root")
 	flag.Parse()
 	modes := 0
-	for _, enabled := range []bool{*handoff, *recovery, *fixture, *live, *assigned != ""} {
+	for _, enabled := range []bool{*handoff, *recovery, *dispatch, *fixture, *live, *assigned != ""} {
 		if enabled {
 			modes++
 		}
 	}
 	if modes != 1 {
-		slog.Error("select exactly one of --handoff-only, --runner-recovery-only, --fixture-workflow, --live-workflow or --assigned-cli-config")
+		slog.Error("select exactly one of --handoff-only, --runner-recovery-only, --appliance-runner-dispatch, --fixture-workflow, --live-workflow or --assigned-cli-config")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -50,6 +51,8 @@ func main() {
 	var err error
 	if *recovery {
 		err = runRecovery(ctx, *root, *image, *once)
+	} else if *dispatch {
+		err = runApplianceDispatch(ctx, *id, *root, *image, *once)
 	} else {
 		err = run(ctx, *id, *once, *fixture, liveOptions{Enabled: *live, Binary: *binary, Home: *home, Image: *image, Root: *root, Gemini: *gemini, AssignedConfig: *assigned})
 	}

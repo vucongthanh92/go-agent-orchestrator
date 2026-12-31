@@ -3,8 +3,12 @@ set -euo pipefail
 
 socket_dir=/run/postgresql
 state_dir=/var/lib/gao
+dispatch_socket_dir=/run/gao-dispatch-db
 if [[ $(id -u) == 0 ]]; then
     install -d -m 0700 -o postgres -g postgres "$PGDATA" "$socket_dir" "$state_dir"
+    if [[ ${GAO_APPLIANCE_DISPATCH_ENABLED:-} == true ]]; then
+        install -d -m 0711 -o postgres -g postgres "$dispatch_socket_dir"
+    fi
     exec gosu postgres /bin/bash "$0"
 fi
 
@@ -85,7 +89,18 @@ source /opt/gao/storage
 # shellcheck source=deployments/appliance-oauth.sh
 source /opt/gao/oauth
 
-postgres -c listen_addresses='' -c "unix_socket_directories=$socket_dir" &
+postgres_args=(-c listen_addresses='')
+if [[ ${GAO_APPLIANCE_DISPATCH_ENABLED:-} == true ]]; then
+    # The database remains Unix-socket-only. The extra volume is visible only
+    # to the trusted dispatch worker. Peer authentication admits its root UID.
+    printf 'local postgres postgres peer map=gao_dispatch\n' > "$socket_dir/dispatch-hba.conf"
+    printf 'gao_dispatch postgres postgres\ngao_dispatch root postgres\n' > "$socket_dir/dispatch-ident.conf"
+    postgres_args+=(-c "unix_socket_directories=$socket_dir,$dispatch_socket_dir"
+        -c "hba_file=$socket_dir/dispatch-hba.conf" -c "ident_file=$socket_dir/dispatch-ident.conf")
+else
+    postgres_args+=(-c "unix_socket_directories=$socket_dir")
+fi
+postgres "${postgres_args[@]}" &
 db_pid=$!
 for ((attempt=0; attempt<30; attempt++)); do
     if pg_isready -q -h "$socket_dir" -U postgres; then
@@ -106,8 +121,10 @@ read_app_client_id=${GAO_GITHUB_READ_APP_CLIENT_ID:-}
 publish_app_client_id=${GAO_GITHUB_PUBLISH_APP_CLIENT_ID:-}
 jira_connections_enabled=${GAO_JIRA_CONNECTIONS_ENABLED:-}
 unset GAO_GITHUB_READ_APP_CLIENT_ID GAO_GITHUB_PUBLISH_APP_CLIENT_ID GAO_JIRA_CONNECTIONS_ENABLED GAO_JIRA_CONNECTIONS_FILE
-/opt/gao/bin/worker --worker-id appliance --handoff-only --runner-state-dir "$state_dir/journal" &
-app_pids+=("$!")
+if [[ ${GAO_APPLIANCE_DISPATCH_ENABLED:-} != true ]]; then
+    /opt/gao/bin/worker --worker-id appliance --handoff-only --runner-state-dir "$state_dir/journal" &
+    app_pids+=("$!")
+fi
 (
     if (( ${#oauth_settings[@]} )); then
         export LOCAL_GITHUB_LOGIN=true

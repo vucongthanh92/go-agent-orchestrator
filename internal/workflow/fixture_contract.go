@@ -15,6 +15,9 @@ func FixtureContract() (string, string) {
 // FixtureCandidate returns the existing deterministic fixture used by the demo.
 func FixtureCandidate() map[string]string { return fixtureFiles(candidate) }
 
+// FixtureBaseSource supplies only the compiled-in synthetic baseline.
+func FixtureBaseSource() string { return base }
+
 func FixtureCandidateDigest() string { return manifest(FixtureCandidate()) }
 
 // ProveFixtureBase runs only the frozen base acceptance before test approval.

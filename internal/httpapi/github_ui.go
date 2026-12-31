@@ -230,6 +230,33 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		return keys[0]
 	}
 
+	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/dispatch-budget", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+		project := r.PathValue("project_id")
+		var input struct {
+			Limit *int64 `json:"limit_units"`
+		}
+		if !decodeUI(w, r, &input) {
+			return
+		}
+		if !uuidPattern.MatchString(project) || input.Limit == nil || *input.Limit < 0 {
+			writeJSON(w, 400, map[string]string{"error": "project and nonnegative dispatch budget required"})
+			return
+		}
+		key := requestKey(w, r)
+		if key == "" {
+			return
+		}
+		if err := store.SetDispatchBudget(r.Context(), project, s.UserID, key, *input.Limit); err != nil {
+			if errors.Is(err, postgres.ErrQuota) {
+				writeJSON(w, 409, map[string]string{"error": "budget cannot be below used and reserved units"})
+			} else {
+				fail(w, err)
+			}
+			return
+		}
+		writeJSON(w, 200, map[string]int64{"limit_units": *input.Limit})
+	}))
+
 	for _, resource := range []struct{ Path, Kind string }{{"organizations", "organization"}, {"projects", "project"}} {
 		mux.HandleFunc("GET /v1/ui/workspace/"+resource.Path+"/{resource_id}/lifecycle", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 			if !uuidPattern.MatchString(r.PathValue("resource_id")) {

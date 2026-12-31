@@ -377,8 +377,8 @@ The default Compose file keeps the appliance worker in handoff-only mode
 without Docker engine access. The RunnerManager overlay adds a separate
 trusted recovery worker. Its Docker socket and journal volume are exclusive
 to that service. It has no database, API credentials or network interface for
-external calls. The recovery worker does not admit tasks or execute Docker
-jobs. A later execution slice must enforce the owner budget before dispatch.
+external calls. The recovery-only profile reconciles existing journal entries. The separate
+dispatch overlay below admits the supported offline fixture with a budget.
 
 To enable recovery on Docker Desktop, set these values in the private
 `.env` and select the extra Compose file and the `runner` profile:
@@ -404,6 +404,49 @@ For offline restart and quarantine tests, set the two values above plus a
 locally cached digest-pinned BusyBox image in `SANDBOX_TEST_IMAGE`, then run
 `bash scripts/test-appliance-runner.sh`. The script uses a disposable Compose
 project and cleans up its fixtures.
+
+## Slice 7b: budgeted appliance dispatch (#109)
+
+The default appliance stays handoff-only. To enable offline dispatch, set
+`GAO_APPLIANCE_DISPATCH_ENABLED=true` and the socket and pinned image values
+described above. Select both overlays with the `runner` profile:
+
+```sh
+docker compose --env-file .env -f deployments/appliance.compose.yaml \
+  -f deployments/appliance-runner.compose.yaml \
+  -f deployments/appliance-dispatch.compose.yaml --profile runner up -d --build
+```
+
+The overlay replaces the handoff loop with the trusted dispatch worker.
+Only that worker has Docker access. It connects to PostgreSQL over a private
+shared Unix socket with peer authentication. PostgreSQL still has no TCP
+listener, and isolated job containers receive neither socket.
+
+An authenticated local owner sets the project's budget through
+`POST /v1/ui/workspace/projects/{project_id}/dispatch-budget`, with the owner
+session cookie, the same-origin CSRF header and an idempotency key. The JSON
+body supplies `limit_units`. A limit below settled plus reserved units is
+rejected. New projects start with zero units.
+
+The opt-in worker supports the synthetic `duplicate-credit-v1` fixture.
+Other tasks go to human handling without a budget charge. Planning, base verification and candidate verification each claim one unit.
+Before starting either sandbox, the worker checks the reservation, lease,
+current policy and matching owner approval and records a stable submission
+identity. Candidate verification also requires a successful base proof from
+the same image and the frozen test approval. The result returns to human
+handling. It grants no publish permission.
+
+A restarted worker fences expired claims and reconciles the RunnerManager
+journal. An ambiguous attempt retains its reservation. Recovery never
+reissues the original submission, including if execution stopped between
+recording intent and handing the job to Docker. General repository dispatch
+and live providers remain separate.
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  TEST_CASE=appliance-dispatch TEST_DATABASE_URL='your-local-test-connection' \
+  TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
+```
 
 ## Owner decisions
 

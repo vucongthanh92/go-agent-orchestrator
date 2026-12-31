@@ -13,18 +13,22 @@ import (
 
 const runnerSocket = "unix:///run/gao-engine/docker.sock"
 
-func runRecovery(ctx context.Context, root, image string, once bool) error {
+func applianceManager(root, image string, limits sandbox.Limits) (*sandbox.Manager, error) {
 	if os.Getenv("GAO_APPLIANCE_RUNNER_OPT_IN") != "true" {
-		return errors.New("RunnerManager recovery requires explicit appliance opt-in")
+		return nil, errors.New("RunnerManager recovery requires explicit appliance opt-in")
 	}
 	if os.Getenv("DOCKER_HOST") != runnerSocket || os.Getenv("DOCKER_CONTEXT") != "" {
-		return errors.New("RunnerManager requires the dedicated local Docker socket")
+		return nil, errors.New("RunnerManager requires the dedicated local Docker socket")
 	}
 	docker, err := exec.LookPath("docker")
 	if err != nil {
-		return errors.New("Docker client unavailable for the trusted worker")
+		return nil, errors.New("Docker client unavailable for the trusted worker")
 	}
-	manager, err := sandbox.New(root, docker, image, sandbox.DefaultLimits())
+	return sandbox.New(root, docker, image, limits)
+}
+
+func runRecovery(ctx context.Context, root, image string, once bool) error {
+	manager, err := applianceManager(root, image, sandbox.DefaultLimits())
 	if err != nil {
 		return err
 	}

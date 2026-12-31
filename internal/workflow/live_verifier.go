@@ -17,6 +17,7 @@ import (
 type SandboxVerifier struct {
 	Manager  *sandbox.Manager
 	Observer VerificationObserver
+	JobID    string
 }
 type VerificationObserver interface {
 	Submitted(context.Context, string) error
@@ -45,15 +46,18 @@ func (v SandboxVerifier) Check(ctx context.Context, label, source string) (LiveC
 	if v.Manager == nil {
 		return check, errors.New("missing sandbox verifier")
 	}
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return check, err
+	id := v.JobID
+	if id == "" {
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			return check, err
+		}
+		id = "verify-" + hex.EncodeToString(nonce)
 	}
 	files := map[string][]byte{}
 	for name, data := range fixtureFiles(source) {
 		files[name] = []byte(data)
 	}
-	id := "verify-" + hex.EncodeToString(nonce)
 	if v.Observer != nil {
 		if err := v.Observer.Submitted(ctx, id); err != nil {
 			return LiveCheck{Stopped: true}, err

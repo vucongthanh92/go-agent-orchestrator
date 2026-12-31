@@ -3,7 +3,9 @@ set -euo pipefail
 
 ready_file=/run/postgresql/gao-services
 mapfile -t pids < "$ready_file"
-[[ ${#pids[@]} -eq 3 ]]
+expected=3
+if [[ ${GAO_APPLIANCE_DISPATCH_ENABLED:-} == true ]]; then expected=2; fi
+[[ ${#pids[@]} -eq $expected ]]
 for pid in "${pids[@]}"; do
     [[ $pid =~ ^[1-9][0-9]*$ ]]
     kill -0 "$pid"

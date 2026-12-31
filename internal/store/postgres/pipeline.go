@@ -17,8 +17,9 @@ import (
 // FixturePipeline is an explicit deterministic profile for the synthetic
 // duplicate-credit fixture. Independent Go checks determine its verdict.
 type FixturePipeline struct {
-	DB       *gorm.DB
-	WorkerID string
+	DB         *gorm.DB
+	WorkerID   string
+	VerifyBase func(context.Context) error
 }
 
 func (p FixturePipeline) Execute(ctx context.Context, claim worker.Claim) (string, error) {
@@ -77,7 +78,14 @@ func (p FixturePipeline) Execute(ctx context.Context, claim worker.Claim) (strin
 		return "WAITING_PLAN_APPROVAL", nil
 	}
 	if claim.State == "TEST_DESIGN" {
-		if err := workflow.ProveFixtureBase(ctx); err != nil {
+		verifyBase := p.VerifyBase
+		if verifyBase == nil {
+			verifyBase = workflow.ProveFixtureBase
+		}
+		if err := verifyBase(ctx); err != nil {
+			if errors.Is(err, worker.ErrTerminationUnconfirmed) || errors.Is(err, worker.ErrStoppedAfterCancel) || errors.Is(err, worker.ErrLeaseLost) {
+				return "", err
+			}
 			return "NEEDS_HUMAN", nil
 		}
 		result := p.DB.WithContext(ctx).Exec(`UPDATE runs SET tests_digest=?
