@@ -41,25 +41,25 @@ phần nào là chuỗi và phần nào là component được tái sử dụng.
 
 ## 2. Props và TypeScript: dữ liệu đi từ cha xuống con
 
-Đọc `components/PipelineStep.tsx` và `features/runs/types.ts`.
+Đọc `features/runs/WorkflowTimeline.tsx` và `features/runs/types.ts`.
 
-`PipelineStep` nhận `step` và `order` qua props. `RunPage` sở hữu danh sách và
-truyền từng phần tử xuống. `PreviewStep` mô tả các field mà component cần;
+`WorkflowTimeline` nhận danh sách bước qua props. `RunDetail` truyền danh sách này
+xuống. `PreviewStep` mô tả các field mà component cần;
 TypeScript giúp phát hiện sai tên/sai kiểu khi viết code.
 
 **Điểm cần nhớ:** type không kiểm chứng JSON ngoài mạng và không cấp quyền.
 `PreviewRun` là view model giả lập, không phải DTO mà backend đã cam kết.
 
 **Bài tập:** thêm một mô tả ngắn vào một bước trong `features/runs/preview.ts`.
-Sau đó thử truyền `order="first"` thay vì số để quan sát typecheck báo lỗi;
+Sau đó thử truyền `stages="first"` thay vì một danh sách để quan sát typecheck báo lỗi;
 hoàn tác lỗi trước khi chạy các kiểm tra cuối.
 
 ## 3. Render danh sách và trạng thái hiển thị
 
-Đọc `.map(...)` trong `RunPage.tsx` và `StatusBadge.tsx`.
+Đọc `.map(...)` trong `WorkflowTimeline.tsx` và `StatusBadge.tsx`.
 
 - `.map` biến dữ liệu thành các component.
-- `key={step.id}` giúp React nhận diện phần tử ổn định khi danh sách thay đổi.
+- `key={stage.id}` giúp React nhận diện phần tử ổn định khi danh sách thay đổi.
   Số thứ tự hiển thị có thể dùng index; danh tính phần tử nên dùng ID.
 - `StepState` là union type, nên badge phải xử lý các giá trị đã khai báo.
 - Text của badge giải thích ý nghĩa; màu sắc không phải tín hiệu duy nhất.
@@ -93,7 +93,7 @@ DevTools. Quan sát không có request approval trong Network.
 - `useParams` đọc `runId`; ID không tồn tại phải có giao diện not-found.
 - Go cần SPA fallback để reload URL sâu vẫn tải được ứng dụng.
 
-**Bài tập:** mở trực tiếp `/runs/preview-credit-01`, rồi thử `/runs/unknown`.
+**Bài tập:** mở trực tiếp `/preview/runs/preview-credit-01`, rồi thử `/preview/runs/unknown`.
 Đọc vì sao missing JavaScript và `/v1/...` không được trả về HTML của SPA.
 
 ## 6. Query state: loading / error / data
@@ -105,7 +105,7 @@ nguồn và ID. Hiện tại `getPreviewRun` chỉ trả fixture qua Promise, **
 HTTP**. Cách tách adapter này giúp bài sau thay bằng client API mà không viết
 fetch lặp lại trong từng card.
 
-`RunPage` xử lý `isPending`, `isError`, rồi mới dùng `data`. Không dùng dữ liệu
+`SampleRunPage` xử lý `isPending`, `isError`, rồi mới dùng `data`. Không dùng dữ liệu
 mẫu làm fallback âm thầm khi API thật thất bại. `QueryClient` được tạo một lần
 cho mỗi app qua lazy `useState`, không tạo lại cache trong mỗi render.
 
@@ -115,9 +115,9 @@ approval. Việc cache dữ liệu không biến browser thành nguồn quyết 
 ## 7. CSS Modules và design tokens
 
 `tokens.css` chứa màu/font dùng chung; `global.css` chứa nền tảng. Mỗi component
-nhập CSS Module riêng; `styles.stepCard` được build thành class có scope.
+nhập CSS Module riêng; `styles.step` được build thành class có scope.
 
-**Bài tập:** chỉnh padding một pipeline card trong `Workspace.module.css`, rồi
+**Bài tập:** chỉnh padding của `.step` trong `features/runs/Run.module.css`, rồi
 so sánh desktop/mobile. Giữ focus ring, disabled state, chữ đủ đọc và không gây
 cuộn ngang. Font đã được phục vụ local để app không phụ thuộc CDN khi chạy.
 
@@ -225,13 +225,13 @@ và luồng offline `TEST_CASE=github-ui` ở runbook GitHub login.
 
 ## Slice #50: route thật và route tương thích
 
-`App.tsx` đặt Workspace Management ở `/`; `/onboarding` dùng `Navigate` với
+Từ issue #107, Workspace Management nằm ở `/settings` (trước đó là `/`); `/onboarding` dùng `Navigate` với
 `replace` để bookmark và callback cũ tiếp tục hoạt động. Component thực tế là
 `WorkspaceManagementPage.tsx`; dữ liệu vẫn đến từ API đã có. `AppShell.tsx`
-chỉ giữ một mục Workspace, còn preview có URL `/preview` riêng.
+giữ một mục Settings, còn preview có URL `/preview` riêng.
 
-Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/`, menu
-Workspace active và reload vẫn đúng màn hình. Xác minh bằng test route trong
+Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/settings`, menu
+Settings active và reload vẫn đúng màn hình. Xác minh bằng test route trong
 `App.test.tsx` và Playwright `workspace.spec.ts`; không cần thêm nội dung học vào UI.
 
 ## Slice #52A: form sửa tên với version và retry
@@ -320,3 +320,37 @@ và Mobile bằng GitHub fixture.
 - File → `web/src/features/onboarding/ExecutionProfile.tsx`.
 - Bài tập → nhập ID image có dạng `sha256:` rồi xác nhận lưu cấu hình.
 - Kiểm tra → tải lại Workspace và so sánh giá trị với ID đã lưu.
+
+## Issue #107: giao diện dashboard
+
+### Slice A: token, khung trang và tab
+
+- Khái niệm → token là biến CSS dùng chung cho cả app. Đổi một biến thì mọi
+  component dùng biến đó đổi theo. Tab đã mở vẫn được giữ trong cây React và chỉ
+  bị ẩn, nên nội dung form đang nhập không mất khi bạn chuyển tab.
+- File → `web/src/styles/tokens.css`, `web/src/app/AppShell.tsx`,
+  `web/src/components/Tabs.tsx`.
+- Bài tập → đổi `--accent` sang màu khác, xem nút và menu, rồi hoàn tác. Sau đó mở
+  **Settings → General**, nhập dở một tên, sang tab **History** rồi quay lại.
+- Kiểm tra → tên đang nhập vẫn còn. Chạy `npm test` và `npm run test:e2e`.
+
+### Slice B: từ dữ liệu API đến một dòng trong bảng
+
+- Khái niệm → hàm thuần đổi trạng thái của server thành nhãn, màu và việc cần
+  làm. Component chỉ hiển thị kết quả, không tự đoán trạng thái. TanStack Query
+  dùng `queryKey` có ID project để không trộn dữ liệu giữa hai project.
+- File → `web/src/features/records/states.ts` (hàm `runView`),
+  `useProjectRecords.ts`, `RecordTables.tsx`.
+- Bài tập → trong `Records.test.tsx`, đọc test về yêu cầu hủy. Giải thích vì sao
+  nhãn là **Cancel requested** mà chưa phải **Cancelled**.
+- Kiểm tra → chạy `npm test -- Records`. Một trạng thái lạ phải hiện nguyên tên
+  và được xếp vào nhóm chưa biết, không được coi là thành công.
+
+### Slice C: màn hình khi API chưa có
+
+- Khái niệm → "không có dữ liệu" khác với "bằng 0". Trang chỉ hiện số liệu khi API
+  trả về số liệu đó; phần còn thiếu phải nói rõ là chưa có.
+- File → `web/src/pages/ProvidersPage.tsx`, `web/src/pages/UsagePage.tsx`.
+- Bài tập → mở `/usage` và `/preview/usage`, rồi so sánh. Trang nào dùng fixture và
+  dấu hiệu nào trên màn hình cho biết điều đó?
+- Kiểm tra → trong tab Network, `/preview/usage` không gửi yêu cầu nào tới `/v1`.

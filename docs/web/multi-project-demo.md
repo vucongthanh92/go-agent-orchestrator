@@ -10,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173/my-tasks. The workspace adds a **Demo member** selector
+Open http://localhost:5173/preview/tasks/mine (the old `/my-tasks` link redirects). The workspace adds a **Demo member** selector
 and a **Project scope** selector. These select a synthetic persona and permitted
 fixture projects, not an authenticated user or actual permissions.
 
@@ -36,7 +36,7 @@ The fixture has 8 tasks in 3 projects across 2 organizations:
 5. Reload the detail route. Project/task context and persona are in the URL.
    Browser back restores earlier list/filter URLs. Switching projects navigates
    to that project's task list, never relabels the existing task.
-6. Try `/projects/docs/tasks/DC-301?user=an`: the detail is unavailable. A mismatched
+6. Try `/preview/projects/docs/tasks/DC-301?user=an`: the detail is unavailable. A mismatched
    project/task pair is also unavailable. Invalid project scope is not silently
    broadened to all projects. Valid shared-project tasks are visible even when
    assigned to another member; My Tasks is a convenience filter.

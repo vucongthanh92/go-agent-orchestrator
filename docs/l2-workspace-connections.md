@@ -5,7 +5,7 @@ the owner API for creating a manual task scoped to a project. It reuses the
 existing task and run transaction.
 
 `POST /v1/ui/workspace/projects/{project_id}/tasks` accepts a title,
-description and a full 40-character GitHub commit SHA. Workspace offers the form
+description and a full 40-character GitHub commit SHA. **Tasks → New task** offers the form
 for active, linked projects. The server resolves the immutable repository ID
 and verifies reachability from the linked target branch before intake.
 See the [GitHub compare API](https://docs.github.com/en/rest/commits/commits#compare-two-commits).

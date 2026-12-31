@@ -391,11 +391,12 @@ remain separate; **there is no automatic merge**.
 
 ## Web development foundation
 
-The owner-provided Warm Editorial design is now available as a small React +
-TypeScript + Vite foundation in `web/`. It includes routes, typed components,
+The web UI is a React + TypeScript + Vite app in `web/`, styled as a compact
+control-plane dashboard since issue #107. It includes routes, typed components,
 CSS Modules/design tokens, TanStack Query, local fonts and desktop/mobile tests.
-Run-preview data is visibly synthetic; its approval controls are disabled. The
-separate `/inbox` route can use real local data after explicit pairing.
+Overview, Inbox, Tasks, Runs and Settings read the local API after sign-in.
+Synthetic screens live under `/preview`, and their approval controls are disabled.
+See [routes and missing browser APIs](docs/web/dashboard.md).
 
 ```sh
 cd web
@@ -478,17 +479,17 @@ explicit authorization for publication/deployment.
 
 ### Interactive localhost UI
 
-The `/demo` route now supports a synthetic task-to-draft walkthrough, including
+The `/preview/demo` route supports a synthetic task-to-draft walkthrough, including
 separate mock plan/test/publication confirmations, cancellation and reset.
 Run `cd web && npm ci && npm run dev`, open http://127.0.0.1:5173/preview, and select
 **Start interactive demo**. No database or model credentials are needed.
 See [local UI walkthrough](docs/web/local-demo.md).
 
-The mock workspace also offers **My Tasks**, **Project tasks**, project/member
-switchers and task detail with requester/assignee/approver and run history.
+The preview also offers **Sample tasks** (all or assigned), a project scope
+selector and task detail with requester/assignee/approver and run history.
 See [multi-project walkthrough](docs/web/multi-project-demo.md).
 
-**Tokens & budgets** (`/usage`) adds synthetic task/agent token consumption,
+**Sample usage** (`/preview/usage`) adds synthetic task/agent token consumption,
 remaining orchestrator allowances and budget reset history. It does not represent
 provider/subscription quota. See [token usage demo](docs/web/token-usage-demo.md).
 
@@ -542,8 +543,7 @@ no model runs. See [GitHub CLI forwarding acceptance](docs/public-webhooks.md#au
 Open `/inbox` on the local API with `LOCAL_UI_ORIGIN` explicitly enabled. A
 trusted `cmd/ui-pair` code creates a project-scoped HttpOnly session; the browser
 can inspect signed receipts/requests and confirm one queued task. No API token,
-provider secret or publish permission is passed to the UI. Other pages remain
-previews. See [setup, limits and validation](docs/web/inbox.md).
+provider secret or publish permission is passed to the UI. See [setup, limits and validation](docs/web/inbox.md).
 
 ### GitHub sign-in and workspace setup
 
@@ -552,12 +552,10 @@ onboarding, see [setup and OAuth App registration](docs/github-login.md).
 Use a separate OAuth App from Courier, with callback
 `http://127.0.0.1:8080/v1/ui/auth/github/callback`. The existing
 [project pairing / signed Inbox](docs/web/inbox.md) remains available.
-Other management screens still show labeled preview data.
 
-Workspace now opens **Workspace Management** at `/`: create/select local
+**Settings** opens **Workspace Management** at `/settings`: create/select local
 organizations and projects, connect a public repository and open its Inbox.
-There is no separate Workspace setup sidebar item. Existing `/onboarding`
-bookmarks redirect to Workspace; synthetic demo content lives at `/preview`.
+Existing `/onboarding` bookmarks redirect there; synthetic demo content lives at `/preview`.
 Edit/delete management actions are planned for a later scoped change.
 
 Workspace Management supports **Edit organization** and **Edit project** for

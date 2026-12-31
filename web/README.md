@@ -1,9 +1,9 @@
 # Web development
 
-React + TypeScript + Vite foundation for the local orchestrator. This is a
-**synthetic preview**, plus an opt-in real local Issue Inbox at `/inbox`.
-[Inbox setup](../docs/web/inbox.md) uses a one-time CLI pairing code and scoped
-HttpOnly cookie; full social login and the other authenticated screens are pending.
+React + TypeScript + Vite UI for the local orchestrator. Overview, Inbox, Tasks,
+Runs and Settings read the local Go API after GitHub sign-in or, for the Inbox,
+[a one-time pairing code](../docs/web/inbox.md). **Synthetic preview** screens under
+`/preview` use fixtures only. See [the dashboard guide](../docs/web/dashboard.md).
 Source stays in this Go repository; production assets are optionally embedded
 in Go. No Node server is needed at runtime.
 
@@ -18,10 +18,10 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite provides hot reload. The existing workspace preview routes make no API
-requests and needs no database, provider credentials or token. Dev proxy rules
+Open `http://127.0.0.1:5173`. Vite provides hot reload. Routes under `/preview` make no
+API requests and need no database, provider credentials or token. Dev proxy rules
 for `/v1`, `/healthz`, `/readyz` target the existing Go API on 127.0.0.1:8080 for
-the opt-in Inbox integration; they do not imply the other previews are connected.
+the other screens.
 
 Read [the Vietnamese React learning guide](../docs/web/react-learning.vi.md)
 alongside [the architecture and scope](../docs/web/foundation.md).
@@ -61,7 +61,7 @@ npm run serve:go
 ```
 
 Open `http://127.0.0.1:8081`, including a direct URL such as
-`/runs/preview-credit-01`. This command serves an embedded read-only preview with
+`/preview/runs/preview-credit-01`. This command serves an embedded read-only preview with
 no database/API. It must not show CONNECTED or enable owner actions.
 
 For an existing authenticated backend, build assets first and start the ordinary
@@ -73,8 +73,7 @@ DATABASE_URL=... API_AUTH_MODE=team go run -tags webassets ./cmd/api
 
 The API keeps its database/auth requirements and loopback address. Frontend GETs
 use the SPA fallback; `/v1` and health routes retain their original behavior.
-The browser preview still uses fixtures until authenticated client integration
-is implemented. Default Go builds without the tag need no frontend output. The root Go module
+Default Go builds without the tag need no frontend output. The root Go module
 ignores `web/node_modules` during package discovery, so third-party Go files
 inside npm dependencies are not treated as application packages.
 
@@ -91,13 +90,14 @@ go build -tags webassets -o /tmp/orchestrator-web-preview ./cmd/web-preview
 - `src/main.tsx`: React entry, local fonts, router and providers.
 - `src/app/`: shared layout and route tree.
 - `src/components/`: small typed presentation components.
-- `src/features/runs/`: synthetic data model, adapter and query hook.
-- `src/pages/`: route composition and loading/error states.
+- `src/features/records/`: live task and run lists read from project history.
+- `src/features/runs/`: run detail, workflow timeline, inspector and sample runs.
+- `src/pages/`: route composition; sample screens are in `src/pages/preview/`.
 - `src/styles/`: shared design tokens and base styles.
 - `e2e/`: browser checks against Go, not just the Vite dev server.
 - `assets*.go`: optional build-tagged embed bridge.
 
-Use CSS Modules for component styling and shared variables for the warm-paper
+Use CSS Modules for component styling and shared variables for the
 palette. Fonts are self-hosted through Fontsource; redistributed licenses are
 in `public/licenses/fonts.txt`. No Google Fonts/CDN requests occur at runtime.
 
@@ -111,22 +111,20 @@ Recorded results and the existing repository-wide runtime-test blocker are in
 
 ## Interactive mock workflow
 
-Open `/demo` after `npm run dev`, or select **Start interactive demo** on the
-workspace home. Create a synthetic task, confirm plan/test gates, simulate each
+Open `/preview/demo` after `npm run dev`, or select **Interactive demo** in the menu. Create a synthetic task, confirm plan/test gates, simulate each
 execution step and preview a draft. Reset/cancel are local-only. Reloading or
 leaving the page clears state. No API or model requests are made.
 See the [localhost walkthrough](../docs/web/local-demo.md).
 
 ## Multi-project workspace
 
-Visit `/my-tasks` or `/tasks`. Use **Demo member** and **Project scope** to explore
-8 tasks across 3 projects/2 organizations, filter work and open task details.
-Persona/membership filtering is illustrative, not authentication or authorization.
+Visit `/preview/tasks` or `/preview/tasks/mine`. Use **Project scope** to explore the
+sample projects, filter work and open task details. Membership filtering is illustrative, not authentication or authorization.
 See [multi-project walkthrough](../docs/web/multi-project-demo.md).
 
 ## Tokens and budgets preview
 
-Open `/usage` for mock per-project agent usage, configured remaining token budgets
+Open `/preview/usage` for mock per-project agent usage, configured remaining token budgets
 and reset history. Task details include per-agent/per-run consumption. Provider
 quota remains unknown; reset history is illustrative and has no action button.
 See [token usage walkthrough](../docs/web/token-usage-demo.md).
