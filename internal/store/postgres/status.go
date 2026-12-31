@@ -13,7 +13,7 @@ import (
 
 // The run's own policy version decides, so a later profile never applies to it.
 const runStatusColumns = `runs.id, runs.task_id, runs.state, runs.state_version, runs.cancel_requested_at,
-	runs.base_sha, runs.candidate_sha, runs.plan_digest, runs.tests_digest,
+	runs.base_sha, runs.candidate_sha, runs.plan_digest, runs.tests_digest, runs.recovery_stop_confirmed_at,
 	policy_versions.digest AS policy_digest, runs.stop_reason,
 	CASE WHEN EXISTS (SELECT 1 FROM task_intake i WHERE i.task_id=runs.task_id AND COALESCE(i.request_payload->>'fixture_id','')<>'') THEN 'fixture'
 	WHEN policy_versions.config_json->'execution_profile' IS NOT NULL THEN 'repository' ELSE 'handoff' END AS execution`

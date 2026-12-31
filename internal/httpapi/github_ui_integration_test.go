@@ -734,6 +734,25 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	}
 	assertCode(mutation(budgetPath, `{"limit_units":0}`, "budget-clear"), 200)
 
+	var recoveryTarget struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal(manual.Body.Bytes(), &recoveryTarget); err != nil || recoveryTarget.RunID == "" {
+		t.Fatal("manual receipt missing run ID", err)
+	}
+	recoveryPath := "workspace/projects/" + project + "/runs/" + recoveryTarget.RunID + "/recovery"
+	const cancelRecovery = `{"action":"cancel","expected_version":0}`
+	assertCode(perform("POST", "/v1/ui/"+recoveryPath, cancelRecovery, "", "recovery-no-csrf", owner), 403)
+	assertCode(mutation("workspace/projects/"+privateProject+"/runs/"+recoveryTarget.RunID+"/recovery", cancelRecovery, "recovery-other-project"), 403)
+	assertCode(mutation(recoveryPath, `{"action":"cancel"}`, "recovery-missing-version"), 400)
+	assertCode(mutation(recoveryPath, cancelRecovery, "recovery-active"), 409)
+	if err := db.Exec("UPDATE runs SET state='NEEDS_HUMAN' WHERE id=?", recoveryTarget.RunID).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation(recoveryPath, cancelRecovery, "recovery-cancel"), 200)
+	assertCode(mutation(recoveryPath, cancelRecovery, "recovery-cancel"), 200)
+	assertCode(mutation(recoveryPath, `{"action":"retry","expected_version":0}`, "recovery-cancel"), 409)
+
 	syncPath := "workspace/projects/" + project + "/task-sources/github/sync"
 	assertCode(perform("POST", "/v1/ui/"+syncPath, `{"run":true}`, "", "", owner), 403)
 	assertCode(mutation(privateSourcesPath+"/github/sync", `{"run":true}`, ""), 403)

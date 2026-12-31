@@ -72,8 +72,8 @@ func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim
 			if s.ApplianceFixtureOnly {
 				var fixture bool
 				err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM task_intake i JOIN runs r ON r.task_id=i.task_id
-					WHERE r.id=? AND i.request_payload->>'fixture_id'='duplicate-credit-v1'
-					AND COALESCE(i.request_payload->>'runtime','')='')`, run.ID).Row().Scan(&fixture)
+					WHERE r.id=? AND COALESCE(r.recovery_intake,i.request_payload)->>'fixture_id'='duplicate-credit-v1'
+					AND COALESCE(COALESCE(r.recovery_intake,i.request_payload)->>'runtime','')='')`, run.ID).Row().Scan(&fixture)
 				if err != nil {
 					return err
 				}

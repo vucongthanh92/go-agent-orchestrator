@@ -56,7 +56,7 @@ func (p FixturePipeline) Execute(ctx context.Context, claim worker.Claim) (strin
 		}
 	}
 	var payload []byte
-	if err := p.DB.WithContext(ctx).Table("task_intake").Select("request_payload").Where("task_id=(SELECT task_id FROM runs WHERE id=?::text::uuid)", claim.ID).Row().Scan(&payload); err != nil {
+	if err := p.DB.WithContext(ctx).Raw("SELECT COALESCE(r.recovery_intake,i.request_payload) FROM runs r JOIN task_intake i ON i.task_id=r.task_id WHERE r.id=?", claim.ID).Row().Scan(&payload); err != nil {
 		return "", err
 	}
 	var request task.Intake

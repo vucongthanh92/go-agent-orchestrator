@@ -133,7 +133,7 @@ func (p LivePipeline) Execute(ctx context.Context, claim worker.Claim) (string, 
 		BaseSHA, PolicyDigest       string
 		ProjectConfig, SystemConfig []byte
 	}
-	err := p.DB.WithContext(ctx).Raw(`SELECT r.task_id,r.project_id,i.request_payload AS payload,r.base_sha,v.digest AS policy_digest,v.config_json AS project_config,
+	err := p.DB.WithContext(ctx).Raw(`SELECT r.task_id,r.project_id,COALESCE(r.recovery_intake,i.request_payload) AS payload,r.base_sha,v.digest AS policy_digest,v.config_json AS project_config,
  (SELECT config_json FROM system_settings WHERE org_id=projects.org_id ORDER BY revision DESC LIMIT 1) AS system_config
  FROM runs r JOIN task_intake i ON i.task_id=r.task_id JOIN policy_versions v ON v.id=r.policy_version_id JOIN projects ON projects.id=r.project_id WHERE r.id=?::text::uuid`, claim.ID).Scan(&row).Error
 	if err != nil {

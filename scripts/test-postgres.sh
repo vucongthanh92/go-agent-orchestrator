@@ -67,6 +67,9 @@ case "${TEST_CASE:-all}" in
  execution-profile)
  run_case agent_orchestrator_test_execution_profile_ EXECUTION_PROFILE_TEST_DATABASE_URL ./internal/httpapi TestExecutionProfile
  exit ;;
+ owner-recovery)
+ run_case agent_orchestrator_test_owner_recovery_ OWNER_RECOVERY_TEST_DATABASE_URL ./internal/store/postgres TestOwnerRunRecovery
+ exit ;;
  appliance-dispatch)
  run_case agent_orchestrator_test_appliance_dispatch_ APPLIANCE_DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestApplianceBudgetDispatch
  exit ;;
@@ -126,7 +129,7 @@ case "${TEST_CASE:-all}" in
  safety) run_case agent_orchestrator_test_live_ LIVE_SAFETY_TEST_DATABASE_URL ./internal/store/postgres TestLivePipelineSafety; exit ;;
  live) run_case agent_orchestrator_test_fullflow_ FULLFLOW_TEST_DATABASE_URL ./internal/httpapi TestDurableLiveFullFlow; exit ;;
  all) ;;
- *) echo "TEST_CASE must be all, l2, execution-profile, checkout, draft-publisher, appliance-dispatch, quota-tail, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
+ *) echo "TEST_CASE must be all, l2, execution-profile, checkout, draft-publisher, appliance-dispatch, owner-recovery, quota-tail, lifecycle-api, names-api, github-ui, github-ui-api, ui, ui-api, inbox, assigned, live, cancel-live or safety" >&2; exit 2 ;;
 esac
 
 run_case agent_orchestrator_test_migrations_ MIGRATION_TEST_DATABASE_URL ./internal/store/postgres TestTrackedMigrations
@@ -168,3 +171,5 @@ run_case agent_orchestrator_test_github_ui_ GITHUB_UI_TEST_DATABASE_URL ./intern
  run_case agent_orchestrator_test_draft_ DRAFT_PUBLISH_TEST_DATABASE_URL ./internal/httpapi TestDraftPublisher
 
 run_case agent_orchestrator_test_appliance_dispatch_ APPLIANCE_DISPATCH_TEST_DATABASE_URL ./internal/store/postgres TestApplianceBudgetDispatch
+
+run_case agent_orchestrator_test_owner_recovery_ OWNER_RECOVERY_TEST_DATABASE_URL ./internal/store/postgres TestOwnerRunRecovery
