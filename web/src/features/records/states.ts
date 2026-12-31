@@ -9,6 +9,14 @@ export const stages = [
   'draft-pr',
 ] as const
 export type Stage = (typeof stages)[number]
+export const stageNames: Record<Stage, string> = {
+  planner: 'Planner',
+  'test-author': 'Test author',
+  developer: 'Developer',
+  verifier: 'Independent verifier',
+  reviewer: 'Reviewer',
+  'draft-pr': 'Draft PR',
+}
 export type Group = 'attention' | 'running' | 'queued' | 'completed' | 'closed' | 'unknown'
 
 export type RunRecord = {
@@ -144,6 +152,19 @@ export function runView(run: RunRecord): RunView {
     }
   }
   return base
+}
+
+export const isPublished = (run: RunRecord) =>
+  ['PR_CREATED', 'HUMAN_REVIEW', 'MERGED'].includes(run.state)
+
+// Counts finished workflow stages. A stopped run does not say how far it got, so its
+// progress is unknown, not zero.
+export function runProgress(run: RunRecord): { step: string; done?: number } {
+  if (isPublished(run)) return { step: 'Finished', done: stages.length }
+  if (run.state === 'QUEUED') return { step: 'Not started', done: 0 }
+  const { stage } = runView(run)
+  if (!stage) return { step: 'Unavailable' }
+  return { step: stageNames[stage], done: stages.indexOf(stage) }
 }
 
 // The API returns runs oldest first, so the last one is the current attempt.

@@ -19,27 +19,27 @@ type Props = {
   onCreate: () => void
 }
 
-export function RequestReview({ item, source, receipt, ...form }: Props) {
+export function TicketReview({ item, source, receipt, ...form }: Props) {
   if (!item)
     return (
-      <section className={`${ui.card} ${styles.review}`}>
-        <h2>Request review</h2>
-        <p>Select an issue to inspect its accepted source and create a task.</p>
+      <section className={ui.card}>
+        <h2>Selected ticket</h2>
+        <p>Select a ticket to read its description and create a task from it.</p>
       </section>
     )
   return (
-    <section className={`${ui.card} ${styles.review}`}>
-      <h2>Request review</h2>
+    <section className={ui.card}>
+      <h2>Selected ticket</h2>
       <h3>{item.snapshot.title}</h3>
       <p>
         <a href={item.snapshot.url} target="_blank" rel="noreferrer">
-          Open original issue
+          View source ticket
         </a>
       </p>
       <dl className={ui.facts}>
         <dt>Source</dt>
         <dd>
-          {providerName(source?.provider)}, issue {item.snapshot.key}
+          {providerName(source?.provider)}, {item.snapshot.key}
         </dd>
         <dt>Updated</dt>
         <dd>{new Date(item.updated_at).toLocaleString()}</dd>
@@ -77,10 +77,10 @@ function CreatedTask({ item }: { item: InboxItem }) {
       <p>
         <Link to={`/runs/${item.run_id}`}>Run {item.run_id}</Link>
       </p>
-      <p>Later issue edits do not change the accepted task.</p>
+      <p>Later ticket edits do not change the accepted task.</p>
       {item.accepted_revision && item.accepted_revision !== item.revision && (
         <>
-          <StatusBadge tone="attention" label="Issue has newer content" />
+          <StatusBadge tone="attention" label="Ticket has newer content" />
           <p>
             The task keeps source revision <code>{item.accepted_revision}</code>.
           </p>
@@ -97,6 +97,12 @@ function CreateTaskForm(props: FormProps) {
   const validBase = /^([a-f0-9]{40}|[a-f0-9]{64})$/i.test(base)
   return (
     <>
+      <button disabled>Plan ticket</button>
+      <p className={ui.small}>
+        Planning would split this ticket into several tasks for your review. The server cannot do
+        that yet, so one ticket becomes one task.
+      </p>
+      <h3>Create one task</h3>
       <label>
         Immutable base SHA
         <input
@@ -117,7 +123,7 @@ function CreateTaskForm(props: FormProps) {
           disabled={busy || !fresh}
           onChange={(event) => onConfirm(event.target.checked)}
         />
-        I reviewed this request, project and base commit. Create one queued task.
+        I reviewed this ticket, project and base commit. Create one queued task.
       </label>
       <button
         className={ui.primary}
@@ -127,8 +133,8 @@ function CreateTaskForm(props: FormProps) {
         {busy ? 'Submitting…' : retrying ? 'Retry same task request' : 'Create queued task'}
       </button>
       <p className={ui.small}>
-        Creating a task does not start an agent, approve anything or publish. Worker execution is
-        configured separately.
+        The server also queues the first run for this task. It does not approve anything or publish,
+        and an agent starts only if a runner is enabled.
       </p>
     </>
   )

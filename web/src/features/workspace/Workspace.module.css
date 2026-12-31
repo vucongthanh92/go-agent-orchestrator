@@ -3,8 +3,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
-  min-height: 56px;
-  padding: 8px 24px;
+  min-height: 64px;
+  padding: 12px 28px 0;
   color: var(--warning);
   background: var(--warning-soft);
   border-bottom: 1px solid var(--warning-line);
@@ -17,6 +17,23 @@
 .switcher select {
   width: auto;
   max-width: 260px;
+}
+.previewNav {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 8px;
+  overflow-x: auto;
+}
+.previewNav a {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  color: var(--warning);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.previewNav a[aria-current] {
+  font-weight: 600;
+  border-bottom-color: var(--warning);
 }
 .owner {
   display: flex;

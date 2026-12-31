@@ -35,7 +35,7 @@ export function ProjectGate({ children }: Props) {
       <EmptyState title="No project selected">
         <p>Choose a project in the top bar, or set one up.</p>
         <p>
-          <Link to="/settings">Open Settings</Link>
+          <Link to="/workspace">Open Workspace</Link>
         </p>
       </EmptyState>
     )
@@ -44,7 +44,7 @@ export function ProjectGate({ children }: Props) {
       {activeProject.archived_at && (
         <p className={ui.warning}>
           This project is archived. Its records are read only until you restore it in{' '}
-          <Link to="/settings">Settings</Link>.
+          <Link to="/workspace">Workspace</Link>.
         </p>
       )}
       {children(activeProject, session)}

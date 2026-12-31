@@ -22,7 +22,7 @@ export function RunDetail({ run, breadcrumb, needsHuman = false }: Props) {
       content: (
         <>
           <section className={ui.card} aria-labelledby="pipeline-heading">
-            <h2 id="pipeline-heading">Workspace pipeline</h2>
+            <h2 id="pipeline-heading">Execution pipeline</h2>
             <WorkflowTimeline stages={run.stages} />
           </section>
           {run.quota && <DispatchUsage quota={run.quota} />}

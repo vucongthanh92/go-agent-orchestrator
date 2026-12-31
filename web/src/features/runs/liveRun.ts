@@ -1,5 +1,7 @@
 import {
+  isPublished,
   runView,
+  stageNames,
   stages,
   stopUncertain,
   type RunRecord,
@@ -8,15 +10,14 @@ import {
 } from '../records/states'
 import type { Gate, RunDetailModel, RunStage } from './types'
 
-const roles: Record<Stage, [role: string, summary: string]> = {
-  planner: ['Planner', 'Proposes the scope, allowed paths and acceptance criteria.'],
-  'test-author': ['Test author', 'Writes acceptance checks and proves the regression on base.'],
-  developer: ['Developer', 'Changes code only inside the approved scope.'],
-  verifier: ['Independent verifier', 'Trusted Go code runs the frozen checks. No AI provider.'],
-  reviewer: ['Reviewer', 'Reads the exact verified candidate. Cannot change it.'],
-  'draft-pr': ['Draft PR', 'The trusted Go publisher creates one draft pull request.'],
+const summaries: Record<Stage, string> = {
+  planner: 'Proposes the scope, allowed paths and acceptance criteria.',
+  'test-author': 'Writes acceptance checks and proves the regression on base.',
+  developer: 'Changes code only inside the approved scope.',
+  verifier: 'Trusted Go code runs the frozen checks. No AI provider.',
+  reviewer: 'Reads the exact verified candidate. Cannot change it.',
+  'draft-pr': 'The trusted Go publisher creates one draft pull request.',
 }
-const published = ['PR_CREATED', 'HUMAN_REVIEW', 'MERGED']
 
 // Only the current state says which stage a run is in. A stopped run does not tell the
 // browser how far it got, so its stages stay "Unavailable" instead of a guess.
@@ -24,11 +25,15 @@ function liveStages(run: RunRecord): RunStage[] {
   const view = runView(run)
   const current = view.stage ? stages.indexOf(view.stage) : -1
   return stages.map((id, index) => {
-    const [role, summary] = roles[id]
-    const base = { id, role, summary, profile: 'Provider and model unavailable' }
+    const base = {
+      id,
+      role: stageNames[id],
+      summary: summaries[id],
+      profile: 'Provider and model unavailable',
+    }
     if (id === 'verifier') base.profile = 'Deterministic Go verifier'
     if (id === 'draft-pr') base.profile = 'Trusted Go publisher'
-    if (published.includes(run.state)) return { ...base, tone: 'success', label: 'Finished' }
+    if (isPublished(run)) return { ...base, tone: 'success', label: 'Finished' }
     if (run.state === 'QUEUED') return { ...base, tone: 'neutral', label: 'Not started' }
     if (current < 0) return { ...base, tone: 'neutral', label: 'Unavailable' }
     if (index < current) return { ...base, tone: 'success', label: 'Finished' }
@@ -40,10 +45,7 @@ function liveStages(run: RunRecord): RunStage[] {
 function liveGates(run: RunRecord): Gate[] {
   const past = (stage: Stage) => {
     const now = runView(run).stage
-    return (
-      published.includes(run.state) ||
-      (now !== undefined && stages.indexOf(now) > stages.indexOf(stage))
-    )
+    return isPublished(run) || (now !== undefined && stages.indexOf(now) > stages.indexOf(stage))
   }
   // A digest alone proves that evidence exists, not that the owner approved it.
   function gate(
@@ -59,7 +61,7 @@ function liveGates(run: RunRecord): Gate[] {
     if (done) return { ...base, tone: 'success', label: 'Approved', decided: true }
     return { ...base, tone: 'neutral', label: digest ? 'Status unavailable' : 'Not reached' }
   }
-  const authorized = run.state === 'PUBLISHING' || published.includes(run.state)
+  const authorized = run.state === 'PUBLISHING' || isPublished(run)
   return [
     gate(
       'Plan approval',

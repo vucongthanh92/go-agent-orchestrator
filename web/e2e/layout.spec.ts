@@ -24,7 +24,25 @@ const replies: Record<string, unknown> = {
   },
   session: { project_id: project, display_name: 'fixture-owner', repository: '', csrf_token: 'x' },
   sources: { sources: [] },
-  inbox: { items: [], next_cursor: '' },
+  inbox: {
+    items: [
+      {
+        id: 'item-1',
+        source_id: 'source-1',
+        revision: 'a'.repeat(64),
+        needs_sync: false,
+        updated_at: '2026-12-28T00:00:00Z',
+        snapshot: {
+          title: 'A ticket with a title that is long enough to wrap on a phone',
+          body: 'Body',
+          key: '#42',
+          state: 'open',
+          url: 'https://github.com/fixture/repo/issues/42',
+        },
+      },
+    ],
+    next_cursor: '',
+  },
   [`workspace/projects/${project}/history`]: {
     tasks: [
       {
@@ -45,15 +63,20 @@ const replies: Record<string, unknown> = {
   },
 }
 const routes = [
-  ['/', 'Overview'],
-  ['/inbox', 'Issue Inbox'],
+  ['/workspace', 'Workspace'],
+  ['/workspace?tab=members', 'Workspace'],
+  ['/workspace?tab=connections', 'Workspace'],
+  ['/inbox', 'Inbox'],
   ['/tasks', 'Tasks'],
   ['/tasks/task-1', 'Task task-1…sk-1'],
   ['/runs', 'Runs'],
   ['/runs/run-1', 'Run run-1'],
   ['/providers', 'AI Providers'],
   ['/usage', 'Usage'],
-  ['/settings', 'Workspace Management'],
+  ['/settings', 'Settings'],
+  ['/settings?tab=notifications', 'Settings'],
+  ['/preview', 'Your work, with clear checkpoints'],
+  ['/preview/review', 'Tasks from GitHub #42'],
   ['/preview/runs/preview-credit-02', 'Prevent duplicate event credit, verified candidate'],
 ]
 
@@ -100,7 +123,7 @@ test('collapses the navigation and keeps the quarantined run blocked', async ({ 
   }
   await page.getByRole('link', { name: 'Runs', exact: true }).click()
   await expect(page.getByRole('main')).toBeFocused()
-  await page.getByRole('link', { name: 'run-1…un-1' }).click()
+  await page.getByRole('link', { name: /run-1…un-1/ }).click()
   await expect(page.getByText('Stop uncertain, run quarantined')).toBeVisible()
   for (const name of ['Retry', 'Reassign provider', 'Cancel run']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()

@@ -26,14 +26,14 @@ export function SetupChecklist({ project, publishApp, onOpen }: Props) {
   const steps: Step[] = [
     {
       title: 'Repository read access',
-      section: 'repository',
+      section: 'connections',
       ...(project.repository_id
         ? { tone: 'success', label: 'Ready' }
         : { tone: 'attention', label: 'To do' }),
     },
     {
       title: 'Task source',
-      section: 'integrations',
+      section: 'connections',
       ...check(
         sources,
         sources.data?.connections.some((row) => row.available),
@@ -41,12 +41,12 @@ export function SetupChecklist({ project, publishApp, onOpen }: Props) {
     },
     {
       title: 'Execution profile',
-      section: 'execution',
+      section: 'policies',
       ...check(profile, profile.data?.configured),
     },
     {
       title: 'Draft PR publish grant',
-      section: 'repository',
+      section: 'connections',
       ...(!publishApp
         ? { tone: 'neutral', label: 'App not configured' }
         : check({ isError: false, isPending: false }, project.publish_grant_configured)),

@@ -4,15 +4,19 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   InboxError,
   inboxRequest,
+  ticketStatus,
   type InboxItem,
   type LocalSession,
   type Receipt,
   type Source,
+  type TicketStatus,
 } from '../features/inbox/api'
 import { PairingPanel } from '../features/inbox/PairingPanel'
-import { RequestList } from '../features/inbox/RequestList'
-import { RequestReview } from '../features/inbox/RequestReview'
 import { SourceList } from '../features/inbox/SourceList'
+import { SyncSources } from '../features/inbox/SyncSources'
+import { TicketList } from '../features/inbox/TicketList'
+import { TicketReview } from '../features/inbox/TicketReview'
+import { Metrics } from '../components/Metrics'
 import { PageHeader } from '../components/PageHeader'
 import { StatusBadge } from '../components/StatusBadge'
 import styles from '../features/inbox/Inbox.module.css'
@@ -76,8 +80,8 @@ function ProjectInbox() {
       if (e instanceof InboxError && e.status === 409) {
         clear()
         setAvailable(false)
-        setError('Select a linked project in Workspace Management to open its Inbox.')
-        setNotice('Workspace Management required.')
+        setError('Select a linked project in Workspace to open its Inbox.')
+        setNotice('Choose a project first.')
       } else if (e instanceof InboxError && e.status === 401) {
         clear()
         setAvailable(true)
@@ -110,8 +114,8 @@ function ProjectInbox() {
         if (e instanceof InboxError && e.status === 409) {
           clear()
           setAvailable(false)
-          setError('Select a linked project in Workspace Management to open its Inbox.')
-          setNotice('Workspace Management required.')
+          setError('Select a linked project in Workspace to open its Inbox.')
+          setNotice('Choose a project first.')
         } else if (e instanceof InboxError && e.status === 401) {
           clear()
           setAvailable(true)
@@ -243,10 +247,12 @@ function ProjectInbox() {
     }
   }
   const retry = active && intents[active.id]
+  const count = (status: TicketStatus) =>
+    `${items.filter((item) => ticketStatus(item) === status).length}${next ? '+' : ''}`
   return (
     <section className={ui.page}>
       <PageHeader
-        title="Issue Inbox"
+        title="Inbox"
         actions={
           <>
             <StatusBadge
@@ -255,20 +261,23 @@ function ProjectInbox() {
             />
             {session && (
               <>
-                <Link to="/settings">Switch project</Link>
+                <Link className={ui.button} to="/workspace?tab=connections">
+                  Manage sources
+                </Link>
                 <button onClick={() => void refresh()} disabled={busy}>
                   Refresh Inbox
                 </button>
                 <button onClick={() => void disconnect()} disabled={busy}>
                   Disconnect
                 </button>
+                <SyncSources project={session.project_id} />
               </>
             )}
           </>
         }
       >
-        Review incoming requests, then choose what becomes a task. Receiving an event never starts
-        an agent.
+        External tickets from GitHub Issues and Jira. Receiving a ticket never creates a task or
+        starts an agent.
       </PageHeader>
       {error && (
         <p role="alert" className={ui.error}>
@@ -300,13 +309,20 @@ function ProjectInbox() {
               Paired as {session.display_name} · project {session.project_id}
             </span>
           </p>
-          <SourceList
-            sources={sources}
-            repository={session.repository}
-            project={session.project_id}
+          <Metrics
+            items={[
+              { label: 'New tickets', value: count('new'), note: 'No task yet' },
+              {
+                label: 'Needs reconciliation',
+                value: count('sync'),
+                note: 'Conflicting revisions',
+              },
+              { label: 'Tickets with a task', value: count('created'), note: 'One task each' },
+              { label: 'Sources', value: String(sources.length), note: 'Registered receivers' },
+            ]}
           />
-          <div className={styles.workspace}>
-            <RequestList
+          <div className={ui.split}>
+            <TicketList
               items={items}
               sources={sources}
               selected={selected}
@@ -320,22 +336,29 @@ function ProjectInbox() {
               }}
               onLoadMore={next ? () => void refresh(next, true) : undefined}
             />
-            <RequestReview
-              item={active}
-              source={sources.find((source) => source.id === active?.source_id)}
-              receipt={receipt}
-              base={retry ? retry.base : base}
-              retrying={Boolean(retry)}
-              confirmed={confirmed}
-              busy={busy}
-              fresh={fresh}
-              onBase={(value) => {
-                setBase(value)
-                setConfirmed(false)
-              }}
-              onConfirm={setConfirmed}
-              onCreate={() => void create()}
-            />
+            <div>
+              <TicketReview
+                item={active}
+                source={sources.find((source) => source.id === active?.source_id)}
+                receipt={receipt}
+                base={retry ? retry.base : base}
+                retrying={Boolean(retry)}
+                confirmed={confirmed}
+                busy={busy}
+                fresh={fresh}
+                onBase={(value) => {
+                  setBase(value)
+                  setConfirmed(false)
+                }}
+                onConfirm={setConfirmed}
+                onCreate={() => void create()}
+              />
+              <SourceList
+                sources={sources}
+                repository={session.repository}
+                project={session.project_id}
+              />
+            </div>
           </div>
         </>
       )}

@@ -13,8 +13,23 @@ export function GovernanceInspector({ kind, gates, next, needsHuman }: Props) {
   const explanationId = useId()
   return (
     <aside className={styles.inspector} aria-label="Governance inspector">
+      {needsHuman && (
+        <section className={ui.card}>
+          <h2>Your decision</h2>
+          <p>
+            Nothing restarts or changes provider on its own. A replacement attempt needs a
+            server-confirmed stop first.
+          </p>
+          <div className={ui.actions}>
+            <button disabled>Retry</button>
+            <button disabled>Reassign provider</button>
+            <button disabled>Cancel run</button>
+          </div>
+          <p className={ui.small}>These actions have no browser API yet.</p>
+        </section>
+      )}
       <section className={ui.card}>
-        <h2>Your decision</h2>
+        <h2>{needsHuman ? 'Approval gates' : 'Your decision'}</h2>
         <p className={styles.next}>{next}</p>
         {kind === 'preview' && <p>Illustrative gate states. No approval has been recorded.</p>}
         <ol className={styles.gates}>
@@ -60,21 +75,6 @@ export function GovernanceInspector({ kind, gates, next, needsHuman }: Props) {
           Only the Go API can validate current versions, digests and owner authority.
         </p>
       </section>
-      {needsHuman && (
-        <section className={ui.card}>
-          <h2>Recovery</h2>
-          <p>
-            Nothing restarts or changes provider on its own. A replacement attempt needs a
-            server-confirmed stop first.
-          </p>
-          <div className={ui.actions}>
-            <button disabled>Retry</button>
-            <button disabled>Reassign provider</button>
-            <button disabled>Cancel run</button>
-          </div>
-          <p className={ui.small}>These actions have no browser API yet.</p>
-        </section>
-      )}
       <section className={`${ui.card} ${styles.boundary}`}>
         <Icon name="lock" />
         <div>

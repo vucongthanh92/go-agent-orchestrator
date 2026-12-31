@@ -72,3 +72,9 @@ export function forwardCommand(source: Source, repository: string) {
 export function providerName(provider: string | undefined) {
   return provider === 'github' ? 'GitHub Issues' : provider === 'jira' ? 'Jira Cloud' : 'Unknown'
 }
+
+export type TicketStatus = 'new' | 'sync' | 'created'
+export function ticketStatus(item: InboxItem): TicketStatus {
+  if (item.task_id) return 'created'
+  return item.needs_sync ? 'sync' : 'new'
+}

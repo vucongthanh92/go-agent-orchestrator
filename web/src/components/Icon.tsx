@@ -1,12 +1,12 @@
 const paths = {
-  overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  workspace: 'M4 8h16v12H4z M9 8V5h6v3 M4 13h16',
   inbox: 'M3 13h5l2 3h4l2-3h5 M5 5h14l2 8v6H3v-6z',
   tasks: 'M9 6h12 M9 12h12 M9 18h12 M3 6l1 1 2-2 M3 12l1 1 2-2 M3 18l1 1 2-2',
   pipeline:
     'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
   providers:
     'M12 3v4 M7 7h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M9 12v2 M15 12v2',
-  usage: 'M12 3a9 9 0 1 0 9 9h-9z M16 3.5A9 9 0 0 1 20.5 8H16z',
+  usage: 'M4 4v16h16 M9 16v-5 M13 16V8 M17 16v-7',
   settings: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
   demo: 'M6 4l14 8-14 8z',
   issue: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 12v.1',

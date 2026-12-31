@@ -16,7 +16,7 @@ export function PairingPanel({ available, busy, onPair, onCheck }: Props) {
         <h2>Pair local workspace</h2>
         <p>
           <Link to="/login">Sign in with GitHub</Link> ·{' '}
-          <Link to="/settings">Set up or switch project</Link>
+          <Link to="/workspace">Set up or switch project</Link>
         </p>
         <p>
           Use the one-time code issued by your local administrator. It expires after five minutes
@@ -66,7 +66,7 @@ export function PairingPanel({ available, busy, onPair, onCheck }: Props) {
         <pre>go run ./cmd/ui-pair --project &lt;project-id&gt; --user &lt;lead-user-id&gt;</pre>
         <p className={ui.small}>
           Paste only the returned one-time pairing code. For organization, project and repository
-          setup, use Workspace Management in Settings.
+          setup, use Workspace.
         </p>
       </section>
     </div>
