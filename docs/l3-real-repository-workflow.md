@@ -513,6 +513,41 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   go test -race ./internal/provider/codex -run '^TestDockerOfflineCodexContract$' -count=1
 ```
 
+## Slice 9b: native Codex ARM64 probe (#118)
+
+The opt-in probe uses the official Linux ARM64 build of Codex CLI 0.180.0
+and checks the published SHA-256 of the archive. Download the public
+`codex-npm-linux-arm64-0.180.0.tgz` release artifact before running the test.
+The probe starts Codex as an unprivileged user on a read-only Docker image
+with `--network none`, no host credentials, and bounded scratch space. A
+synthetic Responses API stream listens on the container's loopback interface.
+The probe uses the documented custom provider configuration with retries
+disabled.
+
+```sh
+CODEX_ARM64_ARCHIVE=/path/to/codex-npm-linux-arm64-0.180.0.tgz \
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  sh scripts/test-codex-native.sh
+```
+
+Observed on Docker Desktop ARM64:
+
+- The pinned executable started and both modes completed two exchanges against
+  the local Responses fixture.
+- Text with `read-only` and `shell_tool` disabled rejected the injected shell
+  call and preserved the workspace. Its tool catalog still advertised
+  `message_user`, `view_image` and `goals`. The no-tools gate failed.
+- Developer with `workspace-write` attempted the fixture command, but
+  Bubblewrap could not create a namespace inside the unprivileged container.
+  The candidate stayed unchanged and the candidate gate failed.
+
+The probe exits nonzero when a contract fails. Native Codex remains disabled.
+Appliance defaults to handoff-only. Account authentication, live calls and
+production egress remain separate from this probe.
+
+- [Official release and artifact](https://github.com/openai/codex/releases/tag/rust-v0.180.0)
+- [Codex custom provider configuration](https://developers.openai.com/codex/config-reference)
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |
