@@ -257,6 +257,35 @@ func NewGitHubUI(db *gorm.DB, cfg GitHubUIConfig) (http.Handler, error) {
 		writeJSON(w, 200, map[string]int64{"limit_units": *input.Limit})
 	}))
 
+	mux.HandleFunc("POST /v1/ui/workspace/projects/{project_id}/runs/{run_id}/recovery", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
+		project, run := r.PathValue("project_id"), r.PathValue("run_id")
+		if !uuidPattern.MatchString(project) || !uuidPattern.MatchString(run) {
+			writeJSON(w, 400, map[string]string{"error": "project and run required"})
+			return
+		}
+		var input postgres.RunRecoveryRequest
+		if !decodeUI(w, r, &input) {
+			return
+		}
+		key := requestKey(w, r)
+		if key == "" {
+			return
+		}
+		id, err := store.RecoverRun(r.Context(), project, s.UserID, run, key, input)
+		switch {
+		case errors.Is(err, postgres.ErrRecoveryInput):
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		case errors.Is(err, postgres.ErrRecoveryBlocked):
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+		case postgres.IsNotFound(err):
+			writeJSON(w, 404, map[string]string{"error": "run not found"})
+		case err != nil:
+			fail(w, err)
+		default:
+			writeJSON(w, 200, map[string]string{"run_id": id})
+		}
+	}))
+
 	for _, resource := range []struct{ Path, Kind string }{{"organizations", "organization"}, {"projects", "project"}} {
 		mux.HandleFunc("GET /v1/ui/workspace/"+resource.Path+"/{resource_id}/lifecycle", protected(func(w http.ResponseWriter, r *http.Request, s postgres.OwnerSession) {
 			if !uuidPattern.MatchString(r.PathValue("resource_id")) {

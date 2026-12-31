@@ -96,7 +96,7 @@ func (s ApplianceDispatch) reserveSubmission(ctx context.Context, claim worker.C
 			Joins("JOIN policy_versions policy ON policy.id=runs.policy_version_id").
 			Joins("JOIN task_intake i ON i.task_id=runs.task_id").
 			Where("runs.id=? AND runs.state=? AND runs.worker_id=? AND runs.fence_token=? AND runs.state_version=? AND runs.lease_until>clock_timestamp() AND runs.cancel_requested_at IS NULL", claim.ID, claim.State, s.WorkerID, claim.Fence, claim.Version).
-			Where("i.request_payload->>'fixture_id'='duplicate-credit-v1' AND COALESCE(i.request_payload->>'runtime','')=''").
+			Where("COALESCE(runs.recovery_intake,i.request_payload)->>'fixture_id'='duplicate-credit-v1' AND COALESCE(COALESCE(runs.recovery_intake,i.request_payload)->>'runtime','')=''").
 			Where("COALESCE(jsonb_exists(policy.config_json->'enabled_profiles','fixture'),true)").
 			Where("runs.plan_digest=?", plan).
 			Where("NOT EXISTS (SELECT 1 FROM policy_versions n WHERE n.project_id=p.id AND n.revision>policy.revision)").

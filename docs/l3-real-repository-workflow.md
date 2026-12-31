@@ -448,6 +448,34 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
 ```
 
+## Slice 8: owner-controlled run recovery (#111)
+
+Use `POST /v1/ui/workspace/projects/{project_id}/runs/{run_id}/recovery` with
+the owner session, the same-origin CSRF header and an `Idempotency-Key`.
+Send `action` set to `retry`, `reassign`, or `cancel`, and
+`expected_version` from the current run status. For reassignment, send a
+complete `role_assignments` list that passes the assigned CLI role rules.
+The response returns the resulting `run_id`. Reusing a successful key with
+the same input returns that ID.
+
+Retry and reassignment create a new run on the same task, with the pinned
+base and current policy binding. Plan, test, candidate and publish approvals
+must be obtained for the new run. Reassignment snapshots its role choices
+on the new run. Appliance dispatch still handles only the supported offline
+fixture, so CLI assignments are handed off unless an appropriate worker is
+explicitly configured. The default appliance remains handoff-only.
+
+Quarantined appliance runs remain held until the trusted worker reconciles
+the exact job identity in its persistent RunnerManager journal. After proof,
+`recovery_stop_confirmed_at` and a new state version are available on run
+status. The owner action then releases the held slot and settles the old
+reservation once. Missing or ambiguous journals keep quarantine. The owner
+API accepts no stop proof from the client. Attempts with unresolved live
+operations or publication operations are blocked from this workflow.
+
+Run the offline PostgreSQL acceptance checks using the isolated test
+runner with `TEST_CASE=owner-recovery`.
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |

@@ -36,6 +36,12 @@ func runApplianceDispatch(ctx context.Context, id, root, image string, once bool
 		if _, err := leases.QuarantineExpired(ctx); err != nil {
 			return err
 		}
+		if err := leases.ConfirmApplianceStops(ctx, id, func(ctx context.Context, jobID string) bool {
+			result, err := manager.Reconcile(ctx, jobID)
+			return err == nil && result.Stopped && !result.Quarantined
+		}); err != nil {
+			return err
+		}
 		if _, err := manager.RecoverPending(ctx); err != nil {
 			return err
 		}
