@@ -371,6 +371,40 @@ GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --for
   TEST_PG_CONTAINER=your-postgres-container sh scripts/test-postgres.sh
 ```
 
+## Slice 7: opt-in appliance RunnerManager recovery (#106)
+
+The default Compose file keeps the appliance worker in handoff-only mode
+without Docker engine access. The RunnerManager overlay adds a separate
+trusted recovery worker. Its Docker socket and journal volume are exclusive
+to that service. It has no database, API credentials or network interface for
+external calls. The recovery worker does not admit tasks or execute Docker
+jobs. A later execution slice must enforce the owner budget before dispatch.
+
+To enable recovery on Docker Desktop, set these values in the private
+`.env` and select the extra Compose file and the `runner` profile:
+
+- `GAO_RUNNER_DOCKER_SOCKET` is the engine socket path visible to Compose. Docker Desktop uses
+  `/var/run/docker.sock` for the bind in this configuration.
+- `GAO_RUNNER_VERIFIER_IMAGE` is the full `sha256:` ID of the trusted local image.
+
+```sh
+docker compose --env-file .env -f deployments/appliance.compose.yaml \
+  -f deployments/appliance-runner.compose.yaml --profile runner up -d --build
+```
+
+The Docker socket delegates control of the engine to the recovery worker.
+Only enable the overlay on a trusted local machine. Isolated workload
+containers remain under the RunnerManager policies and receive no socket.
+On restart the worker checks its persistent journal and reconciles only the
+container identity recorded for each job. It preserves quarantine if stop
+cannot be confirmed and can check again when the engine becomes available.
+A recovery attempt never repeats the original workload.
+
+For offline restart and quarantine tests, set the two values above plus a
+locally cached digest-pinned BusyBox image in `SANDBOX_TEST_IMAGE`, then run
+`bash scripts/test-appliance-runner.sh`. The script uses a disposable Compose
+project and cleans up its fixtures.
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |
