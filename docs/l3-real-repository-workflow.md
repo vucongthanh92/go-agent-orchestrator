@@ -476,6 +476,43 @@ operations or publication operations are blocked from this workflow.
 Run the offline PostgreSQL acceptance checks using the isolated test
 runner with `TEST_CASE=owner-recovery`.
 
+## Slice 9a: offline model channel and Codex contracts (#114)
+
+The trusted fixture runner opens a model channel for one run, role, profile
+and model. Its only destination is a numeric loopback origin with the fixed
+fixture route `POST /contract/v1/generate`. The route is an emulator protocol.
+The broker supplies a synthetic bearer token, ignores proxy settings and
+rejects redirects. The emulator receives bounded request data. The sandbox
+receives neither the token nor a network route. No native CLI is launched.
+
+Provide a private, already provisioned journal directory in trusted state when
+opening the channel. Each run and role reserves its identity durably before
+the first call. Restart cannot reopen that identity or reset its allowance,
+even if no response was recorded. Call count, request size, response size and
+elapsed time are capped. Ambiguous upstream responses or cancellations mark
+the exchange as unconfirmed and pause the channel. The fixture records only
+reported usage and does not infer provider cost or tokens.
+
+- **Text:** the fixture emits Codex JSONL. The adapter checks the selected role
+  and profile, rejects tool and file-change events, and accepts a single
+  complete text turn. This adapter owns no repository or tool executor.
+- **Developer:** the fixture proposes bytes for `credit.go`. The trusted
+  worker passes them as data to a fixed command in the network-disabled
+  RunnerManager sandbox. The adapter rejects other file changes and withholds
+  candidate bytes on unconfirmed stop. An independent Go verifier proves the
+  expected base failure and checks the candidate with frozen tests.
+
+The default appliance remains handoff-only. The offline contracts do not
+activate a provider in the appliance. A production egress channel, native
+Codex tool denial and authentication on a pinned image still require their
+own verification. Native calls require separate owner approval.
+
+```sh
+go test -race ./internal/provider/modelchannel ./internal/provider/codex -count=1
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  go test -race ./internal/provider/codex -run '^TestDockerOfflineCodexContract$' -count=1
+```
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |

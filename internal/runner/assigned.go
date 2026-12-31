@@ -19,6 +19,7 @@ type AssignedDeveloper struct {
 	Executor SandboxExecutor
 	Files    map[string][]byte
 	Argv     []string
+	JobID    string // Optional durable operation ID from trusted composition.
 }
 
 func (d AssignedDeveloper) Preflight(ctx context.Context) error {
@@ -40,14 +41,18 @@ func (d AssignedDeveloper) Develop(ctx context.Context, _ agent.AssignedAgent, p
 		files[name] = append([]byte(nil), body...)
 	}
 	files["task-prompt.txt"] = []byte(prompt)
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return result, err
+	jobID := d.JobID
+	if jobID == "" {
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			return result, err
+		}
+		jobID = "developer-" + hex.EncodeToString(nonce)
 	}
-	executed, err := d.Executor.Run(ctx, sandbox.Job{ID: "developer-" + hex.EncodeToString(nonce), Files: files, Argv: d.Argv})
-	result.Stopped = executed.Stopped
+	executed, err := d.Executor.Run(ctx, sandbox.Job{ID: jobID, Files: files, Argv: d.Argv})
+	result.Stopped = executed.Stopped && !executed.Quarantined && !errors.Is(err, sandbox.ErrStopUnconfirmed)
 	result.SessionID = executed.JobID
-	if !executed.Stopped {
+	if !result.Stopped {
 		return result, errors.Join(sandbox.ErrStopUnconfirmed, err)
 	}
 	if err != nil {
