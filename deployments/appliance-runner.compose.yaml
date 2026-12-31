@@ -1,0 +1,35 @@
+services:
+  runner-worker:
+    profiles: [runner]
+    platform: linux/arm64
+    build:
+      context: ..
+      dockerfile: deployments/appliance-runner.Dockerfile
+    command:
+      - --runner-recovery-only
+      - --runner-state-dir=/var/lib/gao-runner/journal
+      - --verifier-image=${GAO_RUNNER_VERIFIER_IMAGE:?Set a locally available pinned verifier image ID}
+    environment:
+      GAO_APPLIANCE_RUNNER_OPT_IN: "true"
+      DOCKER_HOST: unix:///run/gao-engine/docker.sock
+      DOCKER_CONFIG: /tmp/docker
+      HOME: /tmp
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    volumes:
+      - runner-journal:/var/lib/gao-runner
+      - type: bind
+        source: ${GAO_RUNNER_DOCKER_SOCKET:?Set the local Docker engine socket path}
+        target: /run/gao-engine/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  runner-journal:

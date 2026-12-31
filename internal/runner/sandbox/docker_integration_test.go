@@ -116,9 +116,13 @@ printf STORAGE_OK`
 				if e != nil || strings.TrimSpace(string(out)) != "true" {
 					t.Fatal("uncertain fixture did not retain the live resource", e)
 				}
-				recovered, e := m.Reconcile(t.Context(), id)
-				if e != nil || !recovered.Stopped {
-					t.Fatalf("quarantined workload could not reconcile %+v %v", recovered, e)
+				restarted, e := New(m.root, binary, image, limits)
+				if e != nil {
+					t.Fatal(e)
+				}
+				recovered, e := restarted.RecoverPending(t.Context())
+				if e != nil || len(recovered) != 1 || !recovered[0].Stopped || recovered[0].Quarantined {
+					t.Fatalf("quarantined workload could not reconcile after restart %+v %v", recovered, e)
 				}
 				return
 			}

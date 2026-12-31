@@ -469,14 +469,9 @@ func (m *Manager) Reconcile(ctx context.Context, id string) (Result, error) {
 		return result, err
 	}
 	defer unlock()
-	f, err := os.Open(filepath.Join(m.root, id, "state.json"))
+	j, err := m.readJournal(id)
 	if err != nil {
 		return result, err
-	}
-	defer f.Close()
-	var j journal
-	if json.NewDecoder(io.LimitReader(f, 64<<10)).Decode(&j) != nil || j.JobID != id || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(j.Owner) {
-		return result, ErrStopUnconfirmed
 	}
 	result.ContainerID = j.ContainerID
 	if j.Status == "RESERVED" && j.ContainerID == "" {
@@ -498,11 +493,61 @@ func (m *Manager) Reconcile(ctx context.Context, id string) (Result, error) {
 		result.Reason = "TERMINATION_UNCONFIRMED"
 		j.Status = "QUARANTINED"
 	} else if err != nil {
+		result.Reason = "RESOURCE_CLEANUP_PENDING"
 		j.Status = "CLEANUP_PENDING"
 	} else {
 		j.Status = "REMOVED"
 	}
+	j.Reason = result.Reason
 	return result, errors.Join(err, m.save(j))
+}
+
+func (m *Manager) readJournal(id string) (journal, error) {
+	f, err := os.Open(filepath.Join(m.root, id, "state.json"))
+	if err != nil {
+		return journal{}, err
+	}
+	defer f.Close()
+	var j journal
+	if json.NewDecoder(io.LimitReader(f, 64<<10)).Decode(&j) != nil || j.JobID != id || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(j.Owner) {
+		return journal{}, ErrStopUnconfirmed
+	}
+	return j, nil
+}
+
+// RecoverPending reads durable journal identities after startup and only
+// reconciles their existing containers. Busy attempts stay with their owner.
+func (m *Manager) RecoverPending(ctx context.Context) ([]Result, error) {
+	entries, err := os.ReadDir(m.root)
+	if err != nil {
+		return nil, err
+	}
+	var results []Result
+	var failures []error
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return results, errors.Join(append(failures, err)...)
+		}
+		id := entry.Name()
+		if !entry.IsDir() || !idPattern.MatchString(id) {
+			continue
+		}
+		if state, err := m.readJournal(id); err == nil && state.Status == "REMOVED" {
+			continue
+		}
+		result, err := m.Reconcile(ctx, id)
+		if errors.Is(err, ErrBusy) {
+			continue
+		}
+		if err != nil {
+			if !result.Stopped {
+				result.Quarantined = true
+			}
+			failures = append(failures, err)
+		}
+		results = append(results, result)
+	}
+	return results, errors.Join(failures...)
 }
 
 func (m *Manager) cgroups(out []byte) bool {

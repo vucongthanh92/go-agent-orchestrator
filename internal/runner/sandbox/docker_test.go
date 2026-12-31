@@ -75,10 +75,22 @@ func TestAmbiguousLifecycleQuarantinesAndReconciles(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "QUARANTINED") {
 		t.Fatal("quarantine not persisted", err)
 	}
+	restarted, err := New(m.root, "/bin/false", m.image, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted.call = m.call
+	pending, err := restarted.RecoverPending(t.Context())
+	if !errors.Is(err, ErrStopUnconfirmed) || len(pending) != 1 || !pending[0].Quarantined || pending[0].Stopped {
+		t.Fatalf("restart falsely confirmed stop: %+v %v", pending, err)
+	}
 	available = true
-	result, err = m.Reconcile(t.Context(), job.ID)
-	if err != nil || !result.Stopped || result.Quarantined {
-		t.Fatalf("reconcile failed %+v %v", result, err)
+	pending, err = restarted.RecoverPending(t.Context())
+	if err != nil || len(pending) != 1 || !pending[0].Stopped || pending[0].Quarantined {
+		t.Fatalf("restart reconciliation failed: %+v %v", pending, err)
+	}
+	if pending, err := restarted.RecoverPending(t.Context()); err != nil || len(pending) != 0 {
+		t.Fatalf("terminal journal revisited: %+v %v", pending, err)
 	}
 	result, err = m.Run(t.Context(), job)
 	if !errors.Is(err, ErrAlreadySubmitted) || result.Stopped {
