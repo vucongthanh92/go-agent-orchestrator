@@ -45,8 +45,9 @@ web/src/
 - State labels come from the server's run state. An unknown state is shown by its
   raw name. A cancel request is shown as requested until the server reports
   `CANCELLED`.
-- Live run detail has no approve, publish, cancel or retry button, because the
-  browser has no API for them. The sample run shows the buttons disabled.
+- The approve, publish, retry, reassign and cancel buttons are always disabled, on
+  live and sample runs, because the browser has no API for them. The last three
+  appear only when a run needs a human.
 - The active project comes from the server session. The top bar changes it through
   the existing `onboarding/active-project` endpoint.
 - Opened tabs stay mounted. A form whose request has no confirmed result keeps its
