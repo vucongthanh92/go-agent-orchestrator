@@ -47,15 +47,9 @@
   text-decoration: none;
 }
 .mark {
-  display: grid;
   flex-shrink: 0;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  font: 700 14px var(--mono);
-  color: #fff;
-  background: var(--accent);
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
 }
 .brand strong,
 .brand small {

@@ -38,9 +38,7 @@ export function AppShell() {
       <div className={styles.sidebar}>
         <div className={styles.brandRow}>
           <NavLink className={styles.brand} to="/" aria-label="go-agent-orchestrator home">
-            <span className={styles.mark} aria-hidden="true">
-              go
-            </span>
+            <img className={styles.mark} src="/favicon.svg" alt="" />
             <span className={styles.wide}>
               <strong>go-agent-orchestrator</strong>
               <small>Local control plane</small>

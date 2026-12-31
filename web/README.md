@@ -99,7 +99,8 @@ go build -tags webassets -o /tmp/orchestrator-web-preview ./cmd/web-preview
 
 Use CSS Modules for component styling and shared variables for the
 palette. Fonts are self-hosted through Fontsource; redistributed licenses are
-in `public/licenses/fonts.txt`. No Google Fonts/CDN requests occur at runtime.
+in `public/licenses/fonts.txt`. The Go gopher logo is
+`public/favicon.svg`, credited in `public/licenses/images.txt`. No Google Fonts/CDN requests occur at runtime.
 
 Do not put credentials in `VITE_*` values: they are public bundle inputs. There is
 no token storage or login in this foundation. Do not add optimistic approvals,
