@@ -1,6 +1,10 @@
-import { useLocation, useMatch, useNavigate } from 'react-router'
+import { NavLink, useLocation, useMatch, useNavigate } from 'react-router'
+import { previews } from '../../app/navigation'
 import { useWorkspace } from './useWorkspace'
 import styles from './Workspace.module.css'
+
+// These sample screens keep the chosen sample project in the URL.
+const scoped = (to: string) => ['/preview/tasks', '/preview/usage'].includes(to)
 
 export function WorkspaceSwitcher() {
   const { user, available, scope } = useWorkspace()
@@ -32,11 +36,17 @@ export function WorkspaceSwitcher() {
             )}
         </select>
       </label>
-      <span>Sample data only, no real actions.</span>
       <span className={styles.owner}>
         <span>Preview owner: {user.name}</span>
         <span>Preview · API not connected</span>
       </span>
+      <nav className={styles.previewNav} aria-label="Synthetic preview">
+        {previews.map(({ to, label }) => (
+          <NavLink key={to} to={scoped(to) ? `${to}?project=${scope}` : to} end>
+            {label}
+          </NavLink>
+        ))}
+      </nav>
     </header>
   )
 }

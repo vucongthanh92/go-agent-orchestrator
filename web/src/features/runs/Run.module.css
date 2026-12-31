@@ -1,8 +1,8 @@
 .meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 12px;
+  gap: 8px 20px;
+  margin: 0 0 20px;
 }
 .meta > div {
   display: flex;
@@ -22,8 +22,8 @@
 }
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
   align-items: start;
 }
 .main {
@@ -48,9 +48,9 @@
 .step {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
-  padding: 8px 8px 12px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 12px;
   border-radius: var(--radius);
 }
 .current {
@@ -60,9 +60,9 @@
 .step:not(:last-child)::before,
 .gates li:not(:last-child)::before {
   position: absolute;
-  top: 36px;
-  bottom: -6px;
-  left: 19.5px;
+  top: 46px;
+  bottom: -10px;
+  left: 25.5px;
   width: 1px;
   content: '';
   background: var(--line);
@@ -71,9 +71,9 @@
 .gateIndex {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  font-size: 11px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
   font-weight: 600;
   border: 1px solid;
   border-radius: 50%;
@@ -101,14 +101,14 @@
 .gates li {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr);
   gap: 8px;
   padding-bottom: 16px;
 }
 .gates li:not(:last-child)::before {
-  top: 28px;
+  top: 32px;
   bottom: 4px;
-  left: 11.5px;
+  left: 13.5px;
 }
 .gateIndex {
   color: var(--muted-strong);

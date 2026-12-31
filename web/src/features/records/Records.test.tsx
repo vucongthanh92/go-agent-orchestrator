@@ -18,7 +18,7 @@ function open(path: string) {
 const post = (calls: ReturnType<typeof liveApi>) =>
   calls.filter(({ init }) => init?.method && init.method !== 'GET')
 
-it('counts real work on Overview and links each number to its filtered list', async () => {
+it('counts real work in the project overview and marks runs that need the owner', async () => {
   liveApi({
     tasks: {
       [alpha]: [
@@ -27,22 +27,45 @@ it('counts real work on Overview and links each number to its filtered list', as
         task('task-3', run('run-3', 'NEEDS_HUMAN'), run('run-4', 'QUEUED')),
       ],
     },
-    titles: { 'task-1': 'Fix repeated delivery' },
   })
   open('/')
-  const attention = await screen.findByRole('link', { name: 'Needs attention 1' })
-  expect(attention).toHaveAttribute('href', '/tasks?status=attention')
-  expect(screen.getByRole('link', { name: 'Running 1' })).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Queued 1' })).toBeVisible()
-  expect(await screen.findByRole('link', { name: 'Fix repeated delivery' })).toBeVisible()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible()
+  const overview = await screen.findByRole('tabpanel', { name: 'Overview' })
+  // A task counts by its latest run, so the stopped first attempt of task-3 is not included.
+  await waitFor(() =>
+    expect(within(overview).getByText('Needs attention').parentElement).toHaveTextContent(
+      /^Needs attention 1/,
+    ),
+  )
+  expect(within(overview).getByText('Running').parentElement).toHaveTextContent(/^Running 1/)
+  expect(screen.getByTitle('1 runs need you')).toBeVisible()
 })
 
 it('says unavailable instead of zero when records cannot be read', async () => {
   liveApi({ fail: (path) => path.includes('/history') })
-  open('/')
-  expect(await screen.findByRole('link', { name: 'Needs attention Unavailable' })).toBeVisible()
-  expect(screen.getByRole('alert')).toHaveTextContent('Tasks unavailable')
-  expect(screen.queryByText('Nothing needs you right now')).not.toBeInTheDocument()
+  open('/runs')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable')
+  expect(screen.getByText('Awaiting decision').parentElement).toHaveTextContent(
+    'Awaiting decision Unavailable',
+  )
+  expect(screen.queryByTitle(/runs need you/)).not.toBeInTheDocument()
+})
+
+it('shows finished steps only for a run whose stage is known', async () => {
+  liveApi({
+    tasks: {
+      [alpha]: [
+        task('task-1', run('run-1', 'VERIFYING')),
+        task('task-2', run('run-2', 'NEEDS_HUMAN', { stop_reason: 'QUOTA' })),
+      ],
+    },
+  })
+  open('/runs')
+  const verifying = await screen.findByRole('row', { name: /task-1/ })
+  expect(within(verifying).getByText('3 / 6 steps')).toBeVisible()
+  const stopped = screen.getByRole('row', { name: /task-2/ })
+  expect(within(stopped).getAllByText('Unavailable')).toHaveLength(2)
+  expect(within(stopped).queryByRole('progressbar')).not.toBeInTheDocument()
 })
 
 it('shows only the new project after a confirmed switch', async () => {
@@ -130,7 +153,7 @@ it('keeps an uncertain stop quarantined and never calls a cancel request finishe
   expect(screen.getByText('SOMETHING_NEW')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Failed or cancelled 0' })).toBeVisible()
   const user = userEvent.setup()
-  await user.click(screen.getByRole('link', { name: 'run-1…un-1' }))
+  await user.click(screen.getByRole('link', { name: /run-1…un-1/ }))
   expect(await screen.findByText('Stop uncertain, run quarantined')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
   expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(5)
@@ -140,14 +163,14 @@ it('keeps an unconfirmed task request when the form is hidden and opened again',
   const calls = liveApi()
   open('/tasks')
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'New task' }))
+  await user.click(await screen.findByRole('button', { name: '+ Manual task' }))
   await user.type(screen.getByLabelText('Task title'), 'Manual work')
   await user.type(screen.getByLabelText('Task description'), 'Details')
   await user.type(screen.getByLabelText('Commit SHA'), 'a'.repeat(40))
   await user.click(screen.getByRole('button', { name: 'Create task' }))
   await screen.findByRole('button', { name: 'Retry same request' })
   await user.click(screen.getByRole('button', { name: 'Hide task form' }))
-  await user.click(screen.getByRole('button', { name: 'New task' }))
+  await user.click(screen.getByRole('button', { name: '+ Manual task' }))
   await user.click(screen.getByRole('button', { name: 'Retry same request' }))
   await waitFor(() => expect(post(calls)).toHaveLength(2))
   const [first, second] = post(calls)
@@ -159,7 +182,7 @@ it('keeps an unconfirmed task request when the form is hidden and opened again',
 
 it('removes project data from the screen after sign-out', async () => {
   liveApi({ tasks: { [alpha]: [task('task-1', run('run-1', 'QUEUED'))] } })
-  open('/settings')
+  open('/settings?tab=security')
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Sign out' }))
   await screen.findByRole('heading', { name: 'Your workspace starts here' })
@@ -168,15 +191,56 @@ it('removes project data from the screen after sign-out', async () => {
   expect(screen.queryByLabelText('Active project')).not.toBeInTheDocument()
 })
 
-it('moves between settings sections with the keyboard and keeps typed input', async () => {
+it('moves between project tabs with the keyboard and keeps typed input', async () => {
   liveApi()
-  open('/settings')
+  open('/workspace?tab=connections')
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('Project name'), 'Draft name')
-  await user.click(screen.getByRole('tab', { name: 'General' }))
-  await user.keyboard('{ArrowRight}')
-  expect(screen.getByRole('tab', { name: 'Repository' })).toHaveFocus()
+  await user.click(await screen.findByRole('tab', { name: 'Overview' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit project' }))
+  const name = screen.getByLabelText('New project name')
+  await user.clear(name)
+  await user.type(name, 'Draft name')
+  await user.click(screen.getByRole('tab', { name: 'Overview' }))
+  await user.keyboard('{End}')
+  expect(screen.getByRole('tab', { name: 'Connections' })).toHaveFocus()
   expect(screen.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
   await user.keyboard('{Home}')
-  expect(screen.getByLabelText('Project name')).toHaveValue('Draft name')
+  expect(screen.getByLabelText('New project name')).toHaveValue('Draft name')
+})
+
+it('opens tasks from a project name only after the server confirms the switch', async () => {
+  const calls = liveApi({
+    tasks: { [beta]: [task('task-b', run('run-b', 'QUEUED'))] },
+    titles: { 'task-b': 'Beta work' },
+  })
+  open('/workspace')
+  const user = userEvent.setup()
+  const tree = await screen.findByRole('region', { name: 'Organizations' })
+  expect(within(tree).getByRole('button', { name: /^Gamma/ })).toBeDisabled()
+  await user.click(within(tree).getByRole('button', { name: 'Beta' }))
+  expect(await screen.findByRole('link', { name: 'Beta work' })).toBeVisible()
+  expect(screen.getByLabelText('Active project')).toHaveValue(beta)
+  expect(post(calls).map(({ path }) => path)).toEqual(['onboarding/active-project'])
+})
+
+it('manages another project without changing the active one', async () => {
+  const calls = liveApi()
+  open('/workspace')
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Manage Beta' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Beta' })).toBeVisible()
+  expect(screen.getByLabelText('Active project')).toHaveValue(alpha)
+  await user.click(screen.getByRole('tab', { name: 'Members' }))
+  expect(screen.getByText(/Local v1 supports the owner only/)).toBeVisible()
+  expect(post(calls)).toHaveLength(0)
+})
+
+it.each([
+  ['/settings?section=integrations', 'Connections'],
+  ['/settings?section=execution', 'Policies'],
+  ['/settings?section=history', 'Overview'],
+])('keeps the old settings link %s working', async (path, tab) => {
+  liveApi()
+  open(path)
+  expect(await screen.findByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
 })

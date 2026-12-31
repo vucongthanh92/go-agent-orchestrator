@@ -46,13 +46,13 @@ function TaskDetail({ project, task }: { project: Project; task: TaskRecord }) {
               <pre>{issue.snapshot.body || 'No description provided.'}</pre>
             ) : (
               <p>
-                The description is unavailable. It comes from the source issue, and this task was
-                created manually or its issue is not in the loaded Inbox page.
+                The description is unavailable. It comes from the source ticket, and this task was
+                created manually or its ticket is not in the loaded Inbox page.
               </p>
             )}
           </section>
           <h2>Execution attempts</h2>
-          {rows.length ? <RunTable rows={rows} items={items} /> : <p>No run recorded.</p>}
+          {rows.length ? <RunTable rows={rows} oneTask /> : <p>No run recorded.</p>}
         </div>
         <aside className={ui.card} aria-label="Task facts">
           <h2>Next action</h2>
@@ -67,7 +67,7 @@ function TaskDetail({ project, task }: { project: Project; task: TaskRecord }) {
           <dl className={ui.facts}>
             <dt>Repository</dt>
             <dd>{project.repository.replace('https://github.com/', '') || 'Not linked'}</dd>
-            <dt>Source issue</dt>
+            <dt>Source ticket</dt>
             <dd>
               {issue ? (
                 <a href={issue.snapshot.url} target="_blank" rel="noreferrer">
@@ -77,6 +77,10 @@ function TaskDetail({ project, task }: { project: Project; task: TaskRecord }) {
                 'Unavailable'
               )}
             </dd>
+            <dt>Priority</dt>
+            <dd>Unavailable</dd>
+            <dt>Estimate</dt>
+            <dd>Unavailable</dd>
             <dt>Created</dt>
             <dd>{new Date(task.created_at).toLocaleString()}</dd>
             <dt>Task ID</dt>

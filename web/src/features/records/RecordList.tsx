@@ -80,7 +80,7 @@ export function RecordList<Row>({ project, noun, rows, group, text, children }: 
           <p>
             {rows.length
               ? 'Try another filter, or load older records.'
-              : 'Accept an Inbox request or create a manual task to start.'}
+              : 'Create a task from an Inbox ticket, or add one manually.'}
           </p>
         </EmptyState>
       )}

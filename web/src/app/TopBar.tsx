@@ -32,8 +32,12 @@ export function TopBar() {
       await activate(session.csrf_token, id)
       // A detail page belongs to the previous project, so return to its list.
       const [, section, detail] = pathname.split('/')
+      // The Workspace selection in the URL belongs to the previous project too.
+      const params = new URLSearchParams(detail ? '' : search)
+      params.delete('manage')
+      params.delete('org')
       navigate(
-        { pathname: `/${section}`, search: detail ? '' : search },
+        { pathname: `/${section}`, search: params.toString() },
         { replace: true, state: { project: id } },
       )
     } catch {
@@ -97,7 +101,9 @@ export function TopBar() {
             <span className={styles.avatar} aria-hidden="true">
               {session.display_name.slice(0, 1).toUpperCase()}
             </span>
-            <span className={styles.ownerName}>{session.display_name}</span>
+            <Link className={styles.ownerName} to="/settings?tab=security">
+              {session.display_name}
+            </Link>
           </>
         ) : (
           !query.isPending && <Link to="/login">Sign in</Link>

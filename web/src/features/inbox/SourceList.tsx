@@ -31,7 +31,7 @@ export function SourceList({ sources, repository, project }: Props) {
   const status = useSourceStatus(session ? project : undefined)
   return (
     <section className={ui.card}>
-      <h2>Issue sources</h2>
+      <h2>Sources</h2>
       {sources.length === 0 && (
         <p>
           No sources configured for this project. Configure the trusted receiver before forwarding

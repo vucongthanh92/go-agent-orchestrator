@@ -27,7 +27,7 @@ test('pairs and creates a task from a signed PostgreSQL Inbox entry', async ({
   await page.getByLabel('Immutable base SHA').fill('b'.repeat(40))
   const create = page.getByRole('button', { name: 'Create queued task', exact: true })
   await expect(create).toBeDisabled()
-  await page.getByRole('checkbox').check()
+  await page.getByRole('checkbox', { name: /^I reviewed this ticket/ }).check()
   await expect(create).toBeEnabled()
   await create.click()
   await expect(page.getByText('Task already created · QUEUED', { exact: true })).toBeVisible()

@@ -1,7 +1,7 @@
 # Web development
 
-React + TypeScript + Vite UI for the local orchestrator. Overview, Inbox, Tasks,
-Runs and Settings read the local Go API after GitHub sign-in or, for the Inbox,
+React + TypeScript + Vite UI for the local orchestrator. Workspace, Inbox, Tasks
+and Runs read the local Go API after GitHub sign-in or, for the Inbox,
 [a one-time pairing code](../docs/web/inbox.md). **Synthetic preview** screens under
 `/preview` use fixtures only. See [the dashboard guide](../docs/web/dashboard.md).
 Source stays in this Go repository; production assets are optionally embedded

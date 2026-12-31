@@ -52,7 +52,7 @@ function LiveRun({ project, task, runId }: Props) {
               {' '}
               /{' '}
               <a href={issue.snapshot.url} target="_blank" rel="noreferrer">
-                Issue {issue.snapshot.key}
+                Ticket {issue.snapshot.key}
               </a>
             </>
           )}

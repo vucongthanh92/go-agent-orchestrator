@@ -41,25 +41,25 @@ test('Go preserves missing API and asset responses', async ({ request }) => {
   expect((await request.post('/learn')).status()).toBe(405)
 })
 
-test('groups management under Settings and preserves the legacy setup bookmark', async ({
+test('groups management under Workspace and preserves the legacy setup bookmark', async ({
   page,
   baseURL,
 }) => {
   await page.goto('/onboarding')
-  await expect(page).toHaveURL(new URL('/settings', baseURL!).href)
-  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+  await expect(page).toHaveURL(new URL('/workspace', baseURL!).href)
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible()
   const menu = page.getByRole('button', { name: 'Menu', exact: true })
   if (await menu.isVisible()) await menu.click()
   await expect(
     page
       .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Settings', exact: true }),
+      .getByRole('link', { name: 'Workspace', exact: true }),
   ).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('link', { name: 'Workspace setup', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
   await expect(page.getByText('Sample runs', { exact: true })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('link', { name: 'Explore the synthetic workspace preview' }).click()
   await expect(page).toHaveURL(new URL('/preview', baseURL!).href)

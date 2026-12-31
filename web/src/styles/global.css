@@ -5,7 +5,7 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font: 13px/1.5 var(--sans);
+  font: 14px/1.5 var(--sans);
 }
 a {
   color: var(--accent);
@@ -33,18 +33,18 @@ h3 {
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: 18px;
+  font-size: 26px;
   font-weight: 650;
-  letter-spacing: -0.01em;
-  margin-bottom: 4px;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
 }
 h2 {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 h3 {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   margin-bottom: 4px;
 }
@@ -73,7 +73,8 @@ textarea {
   color: inherit;
 }
 button {
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 14px;
   font-weight: 500;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -93,6 +94,7 @@ select,
 textarea {
   width: 100%;
   min-width: 0;
+  min-height: 36px;
   padding: 6px 10px;
   color: var(--ink);
   background: var(--surface);
@@ -155,6 +157,9 @@ progress::-moz-progress-bar {
 }
 /* 16px inputs stop iOS from zooming the page when a field gets focus. */
 @media (max-width: 600px) {
+  h1 {
+    font-size: 22px;
+  }
   input:not([type='checkbox']),
   select,
   textarea {

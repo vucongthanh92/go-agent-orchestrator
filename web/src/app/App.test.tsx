@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -68,14 +68,43 @@ describe('read-only workspace', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('shows the seven menu entries in the agreed order', () => {
+    renderApp()
+    const menu = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      'Workspace',
+      'Inbox',
+      'Tasks',
+      'Runs',
+      'AI Providers',
+      'Usage',
+      'Settings',
+      'Synthetic preview',
+    ])
+  })
+
+  it('keeps the sample task review disabled and offline', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    const user = userEvent.setup()
+    renderApp('/preview/review')
+    await user.click(screen.getByRole('checkbox', { name: 'CR-102, 2 points' }))
+    for (const name of ['Approve 2 tasks', 'Request changes', 'Reject'])
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('does not expose the removed learning route', () => {
     renderApp('/learn')
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   })
 })
 
-it.each(['/settings', '/onboarding'])(
-  'opens Workspace Management and keeps legacy setup entry %s compatible',
+it.each(['/workspace', '/', '/onboarding'])(
+  'opens Workspace and keeps legacy setup entry %s compatible',
   async (path) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const body = String(input).endsWith('/auth/github')
@@ -95,11 +124,11 @@ it.each(['/settings', '/onboarding'])(
       return new Response(JSON.stringify(body))
     })
     renderApp(path)
-    expect(await screen.findByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible()
     expect(await screen.findByText('Workspace owner', { exact: true })).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Workspace setup' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create organization' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '+ Organization' })).toBeVisible()
     expect(screen.queryByText('Sample runs')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Project scope')).not.toBeInTheDocument()
   },

@@ -1,0 +1,73 @@
+.tree,
+.tree ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.tree > li + li {
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--radius);
+}
+.row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 0;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+}
+.row > button:last-child {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.row > button.project {
+  padding-left: 22px;
+  font-weight: 400;
+}
+.row > button.project:hover:not(:disabled) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+.row > button.project:disabled {
+  color: var(--muted-strong);
+}
+.organization > span {
+  display: inline-block;
+  width: 22px;
+  color: var(--muted-strong);
+}
+.organization small,
+.project small {
+  display: block;
+  padding-left: 22px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-strong);
+}
+.project small {
+  padding-left: 0;
+}
+.selected {
+  background: var(--accent-soft);
+}
+.selected > button.project {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+.hint {
+  padding: 12px;
+  margin-top: 20px;
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+}
