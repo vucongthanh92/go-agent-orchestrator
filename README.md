@@ -394,7 +394,7 @@ remain separate; **there is no automatic merge**.
 The web UI is a React + TypeScript + Vite app in `web/`, styled as a compact
 control-plane dashboard since issue #107. It includes routes, typed components,
 CSS Modules/design tokens, TanStack Query, local fonts and desktop/mobile tests.
-Overview, Inbox, Tasks, Runs and Settings read the local API after sign-in.
+Workspace, Inbox, Tasks and Runs read the local API after sign-in.
 Synthetic screens live under `/preview`, and their approval controls are disabled.
 See [routes and missing browser APIs](docs/web/dashboard.md).
 
@@ -553,9 +553,9 @@ Use a separate OAuth App from Courier, with callback
 `http://127.0.0.1:8080/v1/ui/auth/github/callback`. The existing
 [project pairing / signed Inbox](docs/web/inbox.md) remains available.
 
-**Settings** opens **Workspace Management** at `/settings`: create/select local
+**Workspace** at `/workspace` holds Workspace Management: create/select local
 organizations and projects, connect a public repository and open its Inbox.
-Existing `/onboarding` bookmarks redirect there; synthetic demo content lives at `/preview`.
+Existing `/` and `/onboarding` bookmarks redirect there; synthetic demo content lives at `/preview`.
 Edit/delete management actions are planned for a later scoped change.
 
 Workspace Management supports **Edit organization** and **Edit project** for

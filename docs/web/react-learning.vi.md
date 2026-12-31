@@ -36,7 +36,7 @@ main.tsx
           Outlet (page tương ứng URL)
 ```
 
-**Bài tập:** đổi câu mô tả trong `OverviewPage.tsx`. Xác định phần nào là JSX,
+**Bài tập:** đổi câu mô tả trong `WorkspacePage.tsx`. Xác định phần nào là JSX,
 phần nào là chuỗi và phần nào là component được tái sử dụng.
 
 ## 2. Props và TypeScript: dữ liệu đi từ cha xuống con
@@ -214,7 +214,7 @@ runbook để kiểm tra browser với PostgreSQL. Không đưa ví dụ học R
 
 Khái niệm: session cookie thuộc server, còn CSRF và trạng thái form chỉ nằm
 trong bộ nhớ React. Xem `web/src/pages/LoginPage.tsx`,
-`web/src/pages/WorkspaceManagementPage.tsx` và `web/src/features/onboarding/`.
+`web/src/pages/WorkspacePage.tsx` và `web/src/features/onboarding/`.
 `CreateResource` giữ nguyên input/request key khi chưa xác nhận được kết quả;
 `RepositoryLink` chỉ gửi liên kết sau khi user xác nhận. Không lưu token vào
 localStorage và không đưa nội dung học React vào UI sản phẩm.
@@ -225,13 +225,13 @@ và luồng offline `TEST_CASE=github-ui` ở runbook GitHub login.
 
 ## Slice #50: route thật và route tương thích
 
-Từ issue #107, Workspace Management nằm ở `/settings` (trước đó là `/`); `/onboarding` dùng `Navigate` với
+Từ issue #112, Workspace Management nằm ở `/workspace` (trước đó là `/`); `/onboarding` dùng `Navigate` với
 `replace` để bookmark và callback cũ tiếp tục hoạt động. Component thực tế là
-`WorkspaceManagementPage.tsx`; dữ liệu vẫn đến từ API đã có. `AppShell.tsx`
-giữ một mục Settings, còn preview có URL `/preview` riêng.
+`WorkspacePage.tsx`; dữ liệu vẫn đến từ API đã có. `navigation.ts`
+giữ một mục Workspace, còn preview có URL `/preview` riêng.
 
-Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/settings`, menu
-Settings active và reload vẫn đúng màn hình. Xác minh bằng test route trong
+Bài tập tùy chọn: mở bookmark `/onboarding`, kiểm tra URL chuyển về `/workspace`, menu
+Workspace active và reload vẫn đúng màn hình. Xác minh bằng test route trong
 `App.test.tsx` và Playwright `workspace.spec.ts`; không cần thêm nội dung học vào UI.
 
 ## Slice #52A: form sửa tên với version và retry
@@ -331,7 +331,7 @@ và Mobile bằng GitHub fixture.
 - File → `web/src/styles/tokens.css`, `web/src/app/AppShell.tsx`,
   `web/src/components/Tabs.tsx`.
 - Bài tập → đổi `--accent` sang màu khác, xem nút và menu, rồi hoàn tác. Sau đó mở
-  **Settings → General**, nhập dở một tên, sang tab **History** rồi quay lại.
+  **Workspace → Connections**, nhập dở một ID, sang tab **Members** rồi quay lại.
 - Kiểm tra → tên đang nhập vẫn còn. Chạy `npm test` và `npm run test:e2e`.
 
 ### Slice B: từ dữ liệu API đến một dòng trong bảng
@@ -354,3 +354,45 @@ và Mobile bằng GitHub fixture.
 - Bài tập → mở `/usage` và `/preview/usage`, rồi so sánh. Trang nào dùng fixture và
   dấu hiệu nào trên màn hình cho biết điều đó?
 - Kiểm tra → trong tab Network, `/preview/usage` không gửi yêu cầu nào tới `/v1`.
+
+## Issue #112: điều hướng v2
+
+### Slice A: URL là một phần của state
+
+- Khái niệm → project đang xem và tab đang mở nằm trong URL (`?manage=`, `?tab=`)
+  thay vì trong `useState`. Nhờ vậy tải lại trang, bookmark và nút Back vẫn đúng.
+- File → `web/src/pages/WorkspacePage.tsx`, `web/src/app/movedLinks.ts`.
+- Bài tập → mở `/workspace?tab=policies`, tải lại trang. Sau đó mở link cũ
+  `/settings?section=execution` và xem URL đổi thành gì.
+- Kiểm tra → cả hai cách đều mở tab **Policies**. Đọc test về link cũ trong
+  `App.test.tsx`.
+
+### Slice B: chia trang lớn thành component nhỏ
+
+- Khái niệm → trang chỉ chọn component cần hiện. Mỗi panel nhận dữ liệu qua props
+  và lo một việc, nên bạn sửa một panel mà không phải đọc cả trang.
+- File → `web/src/features/onboarding/OrganizationTree.tsx`, `ProjectPanel.tsx`,
+  `ProjectOverview.tsx`.
+- Bài tập → bấm tên project, rồi bấm **Manage** của project khác. Tìm trong
+  `OrganizationTree.tsx` đoạn xử lý từng nút.
+- Kiểm tra → tên project đổi project đang làm việc và mở Tasks. **Manage** chỉ mở
+  phần quản lý, không đổi **Active project**.
+
+### Slice C: chưa biết khác với bằng 0
+
+- Khái niệm → `undefined` nghĩa là chưa có câu trả lời từ API. Nếu đổi nó thành 0,
+  người dùng sẽ tưởng không còn việc cần làm.
+- File → `web/src/lib/count.ts`, `web/src/components/Metrics.tsx`,
+  `web/src/app/NavBadge.tsx`.
+- Bài tập → tắt API rồi mở **Tasks**. Giải thích vì sao menu không hiện số.
+- Kiểm tra → chạy `npm test`. Ô số liệu chỉ hiện số khi dữ liệu đã tải.
+
+### Slice D: Ticket, Task và Run
+
+- Khái niệm → Ticket là yêu cầu từ GitHub hoặc Jira. Task là việc nội bộ. Run là
+  một lần thử làm Task. Đặt tên đúng giúp bạn biết component đang đọc loại nào.
+- File → `web/src/features/inbox/TicketList.tsx`,
+  `web/src/features/records/RecordTables.tsx`.
+- Bài tập → mở một task có hai run và tìm số thứ tự của từng lần thử.
+- Kiểm tra → **Plan ticket** bị khóa vì server chưa tách được Ticket thành nhiều
+  Task. Màn hình `/preview/review` chỉ là dữ liệu mẫu.

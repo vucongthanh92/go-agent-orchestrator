@@ -7,7 +7,7 @@ stopped.
 
 ## Use Workspace Management
 
-Select an organization/project in **Settings → General** (`/settings`) and choose **Archive
+Choose **Manage** beside an organization/project in **Workspace** (`/workspace`), then **Archive
 organization** or **Archive project**. The server first returns current status
 and blocker counts. Type the exact displayed name and confirm only when the
 blockers are resolved. Legacy projects without a display name use their repository
