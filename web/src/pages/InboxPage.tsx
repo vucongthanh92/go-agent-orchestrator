@@ -1,18 +1,37 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
-  forwardCommand,
   InboxError,
   inboxRequest,
+  ticketStatus,
   type InboxItem,
   type LocalSession,
   type Receipt,
   type Source,
+  type TicketStatus,
 } from '../features/inbox/api'
-import styles from './InboxPage.module.css'
+import { PairingPanel } from '../features/inbox/PairingPanel'
+import { SourceList } from '../features/inbox/SourceList'
+import { SyncSources } from '../features/inbox/SyncSources'
+import { TicketList } from '../features/inbox/TicketList'
+import { TicketReview } from '../features/inbox/TicketReview'
+import { Metrics } from '../components/Metrics'
+import { PageHeader } from '../components/PageHeader'
+import { StatusBadge } from '../components/StatusBadge'
+import styles from '../features/inbox/Inbox.module.css'
+import ui from '../components/ui.module.css'
 
 type Intent = { key: string; revision: string; base: string }
+// A project switch in the top bar remounts the Inbox, so nothing from the previous
+// project stays on screen.
 export function InboxPage() {
+  const { state } = useLocation() as { state: { project?: string } | null }
+  return <ProjectInbox key={state?.project ?? ''} />
+}
+
+function ProjectInbox() {
+  const client = useQueryClient()
   const [session, setSession] = useState<LocalSession | null>(null)
   const [available, setAvailable] = useState(false)
   const [sources, setSources] = useState<Source[]>([])
@@ -55,14 +74,14 @@ export function InboxPage() {
       setSession(current)
       setAvailable(true)
       await load()
-      setNotice('Project-scoped local session. Other workspace screens remain previews.')
+      setNotice('Project-scoped local session. Receiving an issue never starts an agent.')
     } catch (e) {
       setFresh(false)
       if (e instanceof InboxError && e.status === 409) {
         clear()
         setAvailable(false)
-        setError('Select a linked project in Workspace Management to open its Inbox.')
-        setNotice('Workspace Management required.')
+        setError('Select a linked project in Workspace to open its Inbox.')
+        setNotice('Choose a project first.')
       } else if (e instanceof InboxError && e.status === 401) {
         clear()
         setAvailable(true)
@@ -87,7 +106,7 @@ export function InboxPage() {
         setAvailable(true)
         await load()
         if (mounted)
-          setNotice('Project-scoped local session. Other workspace screens remain previews.')
+          setNotice('Project-scoped local session. Receiving an issue never starts an agent.')
       })
       .catch((e: unknown) => {
         if (!mounted) return
@@ -95,8 +114,8 @@ export function InboxPage() {
         if (e instanceof InboxError && e.status === 409) {
           clear()
           setAvailable(false)
-          setError('Select a linked project in Workspace Management to open its Inbox.')
-          setNotice('Workspace Management required.')
+          setError('Select a linked project in Workspace to open its Inbox.')
+          setNotice('Choose a project first.')
         } else if (e instanceof InboxError && e.status === 401) {
           clear()
           setAvailable(true)
@@ -131,7 +150,7 @@ export function InboxPage() {
       })
       setSession(current)
       await load()
-      setNotice('Project-scoped local session. Other workspace screens remain previews.')
+      setNotice('Project-scoped local session. Receiving an issue never starts an agent.')
     } catch (e) {
       setFresh(false)
       setError(
@@ -182,6 +201,7 @@ export function InboxPage() {
         body: JSON.stringify({ accepted_revision: intent.revision, base_sha: intent.base }),
       })
       setReceipt(result)
+      void client.invalidateQueries({ queryKey: ['project', session.project_id] })
       setConfirmed(false)
       await load()
     } catch (e) {
@@ -227,289 +247,118 @@ export function InboxPage() {
     }
   }
   const retry = active && intents[active.id]
-  const validBase = /^([a-f0-9]{40}|[a-f0-9]{64})$/i.test(base)
+  const count = (status: TicketStatus) =>
+    `${items.filter((item) => ticketStatus(item) === status).length}${next ? '+' : ''}`
   return (
-    <section className={styles.page}>
-      <div className={styles.heading}>
-        <div>
-          <p className={styles.eyebrow}>GITHUB FORWARDING · LOCAL INTAKE</p>
-          <h1>Issue Inbox</h1>
-          <p className={styles.intro}>
-            Review incoming requests, then choose what becomes a task. Receiving an event never
-            starts an agent.
-          </p>
-        </div>
-        <span className={styles.badge}>
-          {session ? (fresh ? 'Local Inbox loaded' : 'Refresh required') : 'Not paired'}
-        </span>
-      </div>
-      <p role="status" className={styles.notice}>
-        {notice}
-      </p>
+    <section className={ui.page}>
+      <PageHeader
+        title="Inbox"
+        actions={
+          <>
+            <StatusBadge
+              tone={session ? (fresh ? 'success' : 'attention') : 'neutral'}
+              label={session ? (fresh ? 'Local Inbox loaded' : 'Refresh required') : 'Not paired'}
+            />
+            {session && (
+              <>
+                <Link className={ui.button} to="/workspace?tab=connections">
+                  Manage sources
+                </Link>
+                <button onClick={() => void refresh()} disabled={busy}>
+                  Refresh Inbox
+                </button>
+                <button onClick={() => void disconnect()} disabled={busy}>
+                  Disconnect
+                </button>
+                <SyncSources project={session.project_id} />
+              </>
+            )}
+          </>
+        }
+      >
+        External tickets from GitHub Issues and Jira. Receiving a ticket never creates a task or
+        starts an agent.
+      </PageHeader>
       {error && (
-        <p role="alert" className={styles.error}>
+        <p role="alert" className={ui.error}>
           {error}
         </p>
       )}
       {!session ? (
-        <div className={styles.setup}>
-          <section className={styles.card}>
-            <p>
-              <Link to="/login">Sign in with GitHub</Link> ·{' '}
-              <Link to="/">Set up or switch project</Link>
-            </p>
-            <h2>Pair local workspace</h2>
-            <p>
-              Use the one-time code issued by your local administrator. It expires after five
-              minutes and grants Inbox access for one project.
-            </p>
-            <form onSubmit={(e) => void pair(e)}>
-              <label>
-                One-time pairing code
-                <input
-                  name="code"
-                  type="password"
-                  autoComplete="off"
-                  required
-                  minLength={48}
-                  maxLength={48}
-                  disabled={!available || busy}
-                />
-              </label>
-              <button className={styles.primary} disabled={!available || busy}>
-                {busy ? 'Working…' : 'Pair browser'}
-              </button>
-            </form>
-            <button
-              className={styles.secondary}
-              onClick={() => {
-                setBusy(true)
-                setError('')
-                void check()
-              }}
-              disabled={busy}
-            >
-              Check connection
-            </button>
-            <p className={styles.small}>
-              No API/provider token is stored in this browser. GitHub owner sign-in is also
-              available when configured.
-            </p>
-          </section>
-          <section className={styles.card}>
-            <h2>Enable the local Inbox</h2>
-            <ol>
-              <li>Apply tracked migrations and use an existing project-lead identity.</li>
-              <li>Start the API with the exact browser origin:</li>
-            </ol>
-            <pre>
-              API_AUTH_MODE=team LOCAL_UI_ORIGIN=http://127.0.0.1:8080{`\n`}go run -tags webassets
-              ./cmd/api
-            </pre>
-            <p>
-              Set DATABASE_URL privately. Build web assets first. For Vite, use its exact origin
-              instead.
-            </p>
-            <pre>go run ./cmd/ui-pair --project &lt;project-id&gt; --user &lt;lead-user-id&gt;</pre>
-            <p className={styles.small}>
-              Paste only the returned one-time pairing code. For organization, project and
-              repository setup, use Workspace Management.
-            </p>
-          </section>
-        </div>
+        <>
+          <p role="status" className={ui.notice}>
+            {notice}
+          </p>
+          <PairingPanel
+            available={available}
+            busy={busy}
+            onPair={(event) => void pair(event)}
+            onCheck={() => {
+              setBusy(true)
+              setError('')
+              void check()
+            }}
+          />
+        </>
       ) : (
         <>
-          <section className={styles.scope}>
+          <p role="status" className={styles.scope}>
+            <strong>{session.organization}</strong>
+            <span>{session.repository}</span>
+            <span>
+              Paired as {session.display_name} · project {session.project_id}
+            </span>
+          </p>
+          <Metrics
+            items={[
+              { label: 'New tickets', value: count('new'), note: 'No task yet' },
+              {
+                label: 'Needs reconciliation',
+                value: count('sync'),
+                note: 'Conflicting revisions',
+              },
+              { label: 'Tickets with a task', value: count('created'), note: 'One task each' },
+              { label: 'Sources', value: String(sources.length), note: 'Registered receivers' },
+            ]}
+          />
+          <div className={ui.split}>
+            <TicketList
+              items={items}
+              sources={sources}
+              selected={selected}
+              busy={busy}
+              onSelect={(id) => {
+                setSelected(id)
+                setBase('')
+                setConfirmed(false)
+                setReceipt(null)
+                setError('')
+              }}
+              onLoadMore={next ? () => void refresh(next, true) : undefined}
+            />
             <div>
-              <strong>{session.organization}</strong>
-              <p>{session.repository}</p>
-              <small>
-                Paired as {session.display_name} · project {session.project_id}
-              </small>
+              <TicketReview
+                item={active}
+                source={sources.find((source) => source.id === active?.source_id)}
+                receipt={receipt}
+                base={retry ? retry.base : base}
+                retrying={Boolean(retry)}
+                confirmed={confirmed}
+                busy={busy}
+                fresh={fresh}
+                onBase={(value) => {
+                  setBase(value)
+                  setConfirmed(false)
+                }}
+                onConfirm={setConfirmed}
+                onCreate={() => void create()}
+              />
+              <SourceList
+                sources={sources}
+                repository={session.repository}
+                project={session.project_id}
+              />
             </div>
-            <div className={styles.actions}>
-              <Link to="/">Switch project</Link>
-              <button onClick={() => void refresh()} disabled={busy}>
-                Refresh Inbox
-              </button>
-              <button onClick={() => void disconnect()} disabled={busy}>
-                Disconnect
-              </button>
-            </div>
-          </section>
-          <section className={styles.sources}>
-            <h2>Issue sources</h2>
-            {sources.length === 0 && (
-              <p>
-                No sources configured for this project. Configure the trusted receiver before
-                forwarding events.
-              </p>
-            )}
-            {sources.map((source) => (
-              <article className={styles.source} key={source.id}>
-                <div>
-                  <strong>{source.provider === 'github' ? 'GitHub Issues' : 'Jira Cloud'}</strong>
-                  <span className={styles.badge}>
-                    {source.enabled ? 'Source enabled' : 'Source disabled'}
-                  </span>
-                  <p>
-                    {source.origin} · external container {source.container_id}
-                  </p>
-                  <p>
-                    {source.deliveries} verified deliveries · Last receipt:{' '}
-                    {source.last_received
-                      ? new Date(source.last_received).toLocaleString()
-                      : 'None yet'}
-                  </p>
-                </div>
-                <details>
-                  <summary>Forwarding setup</summary>
-                  <p>
-                    {source.provider === 'github'
-                      ? 'Start the signed receiver with your private source config, then run gh forward locally.'
-                      : 'Configure this signed Jira Cloud receiver in Jira. GitHub CLI forwarding does not support Jira.'}
-                  </p>
-                  {forwardCommand(source, session.repository) ? (
-                    <pre>{forwardCommand(source, session.repository)}</pre>
-                  ) : (
-                    <pre>{source.receiver_url}</pre>
-                  )}
-                  <p className={styles.small}>
-                    Replace the secret placeholder only in your terminal with this source’s
-                    dedicated development secret. This page never reads it. Forwarding runs outside
-                    the browser; receipt history does not prove the process is currently running.
-                  </p>
-                </details>
-              </article>
-            ))}
-          </section>
-          <div className={styles.workspace}>
-            <section className={styles.card}>
-              <h2>Incoming requests</h2>
-              <p className={styles.small}>Live project data · {items.length} loaded</p>
-              {items.length === 0 && (
-                <div className={styles.empty}>
-                  No issues received yet. Start forwarding, then refresh.
-                </div>
-              )}
-              <div className={styles.list}>
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    aria-pressed={selected === item.id}
-                    onClick={() => {
-                      setSelected(item.id)
-                      setBase('')
-                      setConfirmed(false)
-                      setReceipt(null)
-                      setError('')
-                    }}
-                  >
-                    <span>
-                      {item.snapshot.key} · {item.snapshot.state}
-                    </span>
-                    <strong>{item.snapshot.title}</strong>
-                    <small>
-                      {item.task_id
-                        ? `Task created · ${item.task_state}`
-                        : item.needs_sync
-                          ? 'Needs reconciliation'
-                          : 'Ready to review'}
-                    </small>
-                  </button>
-                ))}
-              </div>
-              {next && (
-                <button onClick={() => void refresh(next, true)} disabled={busy}>
-                  Load more requests
-                </button>
-              )}
-            </section>
-            <section className={styles.card}>
-              <h2>Request review</h2>
-              {!active ? (
-                <p className={styles.empty}>
-                  Select an issue to inspect its accepted source and create a task.
-                </p>
-              ) : (
-                <>
-                  <h3>{active.snapshot.title}</h3>
-                  <p>
-                    <a href={active.snapshot.url} target="_blank" rel="noreferrer">
-                      Open original issue
-                    </a>
-                  </p>
-                  <pre className={styles.body}>
-                    {active.snapshot.body || 'No description provided.'}
-                  </pre>
-                  <p className={styles.small}>
-                    Source revision <code>{active.revision}</code>
-                  </p>
-                  {active.task_id ? (
-                    <div role="status" className={styles.result}>
-                      <strong>Task already created · {active.task_state}</strong>
-                      <p>Task {active.task_id}</p>
-                      <p>Run {active.run_id}</p>
-                      <p>Later issue edits do not change the accepted task.</p>
-                      {active.accepted_revision && active.accepted_revision !== active.revision && (
-                        <p>
-                          This issue has newer content. The task keeps source revision{' '}
-                          <code>{active.accepted_revision}</code>.
-                        </p>
-                      )}
-                    </div>
-                  ) : active.needs_sync ? (
-                    <p className={styles.error}>
-                      Conflicting source revisions need reconciliation before a task can be created.
-                    </p>
-                  ) : (
-                    <>
-                      <label>
-                        Immutable base SHA
-                        <input
-                          value={retry ? retry.base : base}
-                          disabled={busy || Boolean(retry)}
-                          onChange={(e) => {
-                            setBase(e.target.value)
-                            setConfirmed(false)
-                          }}
-                          placeholder="40 or 64 hexadecimal characters"
-                        />
-                      </label>
-                      <label className={styles.confirm}>
-                        <input
-                          type="checkbox"
-                          checked={confirmed}
-                          disabled={busy || !fresh}
-                          onChange={(e) => setConfirmed(e.target.checked)}
-                        />
-                        I reviewed this request, project and base commit. Create one queued task.
-                      </label>
-                      <button
-                        className={styles.primary}
-                        onClick={() => void create()}
-                        disabled={busy || !fresh || !confirmed || !(retry || validBase)}
-                      >
-                        {busy
-                          ? 'Submitting…'
-                          : retry
-                            ? 'Retry same task request'
-                            : 'Create queued task'}
-                      </button>
-                      <p className={styles.small}>
-                        Pairing grants intake only, not agent execution, approvals or publication.
-                        Worker execution is configured separately.
-                      </p>
-                    </>
-                  )}
-                  {receipt && (
-                    <p role="status">
-                      Task intake confirmed: {receipt.task_id} · {receipt.state}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
           </div>
         </>
       )}

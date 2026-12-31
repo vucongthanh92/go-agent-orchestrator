@@ -1,25 +1,39 @@
-import styles from '../components/Workspace.module.css'
+import { useSearchParams } from 'react-router'
+import { PageHeader } from '../components/PageHeader'
+import { Tabs } from '../components/Tabs'
+import {
+  AppearanceSettings,
+  BackupSettings,
+  GeneralSettings,
+  NotificationSettings,
+  RuntimeSettings,
+} from '../features/settings/SettingsPanels'
+import { SecuritySettings } from '../features/settings/SecuritySettings'
+import ui from '../components/ui.module.css'
+
+const tabs = [
+  { id: 'general', label: 'General', content: <GeneralSettings /> },
+  { id: 'notifications', label: 'Notifications', content: <NotificationSettings /> },
+  { id: 'runtime', label: 'Runtime & storage', content: <RuntimeSettings /> },
+  { id: 'security', label: 'Security', content: <SecuritySettings /> },
+  { id: 'backup', label: 'Backup & restore', content: <BackupSettings /> },
+  { id: 'appearance', label: 'Appearance', content: <AppearanceSettings /> },
+]
 
 export function SettingsPage() {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab')
   return (
-    <section className={styles.documentPage}>
-      <p className={styles.eyebrow}>Next integration slice</p>
-      <h1>Policy &amp; access</h1>
-      <p>
-        This page is a route placeholder. It does not load tokens, edit policy or configure
-        providers.
-      </p>
-      <div className={styles.previewNote}>
-        <strong>API work comes first.</strong>
-        <p>
-          Organization/project discovery, authenticated reads and safe update contracts must be
-          agreed before these controls become interactive.
-        </p>
-      </div>
-      <p>
-        The backend already guards membership, settings revisions and owner approvals. This frontend
-        will use those contracts rather than reproduce authority in React.
-      </p>
+    <section className={ui.page}>
+      <PageHeader title="Settings">
+        Settings for this installation. Project settings are in Workspace.
+      </PageHeader>
+      <Tabs
+        label="Application settings"
+        tabs={tabs}
+        active={tabs.some((item) => item.id === tab) ? tab! : 'general'}
+        onChange={(id) => setParams({ tab: id }, { replace: true })}
+      />
     </section>
   )
 }

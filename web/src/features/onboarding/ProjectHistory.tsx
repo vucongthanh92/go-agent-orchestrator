@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 type History = {
   tasks: {
     id: string
@@ -39,7 +39,11 @@ export function ProjectHistory({ project }: { project: string }) {
       <button disabled={busy} onClick={() => void load()}>
         Load history
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
       {history?.tasks.length === 0 && <p>No tasks recorded for this project.</p>}
       {history?.tasks.map((task) => (
         <article key={task.id}>

@@ -1,7 +1,7 @@
 # Token usage and reset UI — issue #39
 
 Run `cd web && npm ci && npm run dev` and open
-http://localhost:5173/usage. The **Tokens & budgets** menu preserves the selected
+http://localhost:5173/preview/usage. The **Sample usage** menu preserves the selected
 persona/project. Changing project on this screen keeps the usage view.
 
 ## What the sample shows

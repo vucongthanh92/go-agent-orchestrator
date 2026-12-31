@@ -5,6 +5,10 @@ PR #33. This issue establishes a small, readable web codebase and learning path.
 It does not implement every mockup screen, production authentication, model
 execution or the application/PostgreSQL appliance.
 
+Issue #107 replaced the Warm Editorial palette, the shell and the route map. For
+the current UI, read [the dashboard guide](dashboard.md). The stack, build and
+authority decisions below still apply; the route and scope notes describe #34.
+
 ## Decisions
 
 | Area | Choice and reason |
@@ -12,12 +16,12 @@ execution or the application/PostgreSQL appliance.
 | Source | `web/` in the existing Go repository; one reviewable API/UI version |
 | UI | React + TypeScript; small typed components and explicit data flow |
 | Build | Vite; development server locally, static assets for Go in production |
-| Styling | CSS Modules + shared CSS variables; adapt the supplied Warm Editorial palette |
+| Styling | CSS Modules + shared CSS variables in `styles/tokens.css` |
 | Routing | React Router declarative mode; browser URLs, no additional SSR server |
 | Async data | TanStack Query; query cache separated from local component state |
 | Testing | Vitest/Testing Library for behavior; Playwright against the actual embedded Go server |
 | Formatting | Prettier + ESLint; readable, consistent examples for learning |
-| Fonts | Local Fontsource assets for Inter, Newsreader and JetBrains Mono; licenses ship with the bundle |
+| Fonts | Local Fontsource assets for Inter and JetBrains Mono; licenses ship with the bundle |
 | Deployment | Optional `go:embed` build tag; Node is a development/build dependency, not a runtime service |
 
 Versions are pinned in `web/package.json` and `package-lock.json`. The tested Node
@@ -64,9 +68,9 @@ cmd/api/                     existing API plus optional embedded frontend
 ```
 
 Follow `main.tsx -> AppProviders -> BrowserRouter -> App -> AppShell -> Outlet`.
-Run detail then follows `RunPage -> usePreviewRun -> getPreviewRun`, with props
-flowing down into `PipelineStep` and `StatusBadge`. `GovernanceInspector` owns only
-its explanation toggle. Future API adapters replace the fixture boundary rather
+The sample run follows `SampleRunPage -> usePreviewRun -> getPreviewRun`, with props
+flowing down into `RunDetail`, `WorkflowTimeline` and `StatusBadge`.
+`GovernanceInspector` owns only its explanation toggle. Future API adapters replace the fixture boundary rather
 than put network calls and authority rules in every component.
 
 ## Runtime/build boundary

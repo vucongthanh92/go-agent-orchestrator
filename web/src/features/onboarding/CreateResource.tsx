@@ -1,16 +1,25 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { mutation, workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 
 type Props = {
   title: string
   path: string
   csrf: string
   disabled?: boolean
+  note?: string
   parent?: { org_id: string }
   onCreated: (id: string) => Promise<void>
 }
-export function CreateResource({ title, path, csrf, parent, onCreated, disabled = false }: Props) {
+export function CreateResource({
+  title,
+  path,
+  csrf,
+  parent,
+  onCreated,
+  note,
+  disabled = false,
+}: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [frozen, setFrozen] = useState(false)
@@ -45,6 +54,7 @@ export function CreateResource({ title, path, csrf, parent, onCreated, disabled 
   return (
     <section className={styles.card}>
       <h2>{title}</h2>
+      {note && <p>{note}</p>}
       <form onSubmit={(event) => void create(event)}>
         <label>
           {title === 'Create organization' ? 'Organization name' : 'Project name'}

@@ -122,7 +122,7 @@ not supported by a hidden reset endpoint.
 
 1. **Sign in** at `/login`. Only the setup code (first claim) is entered locally;
    GitHub handles GitHub credentials and consent.
-2. **Workspace Management** at `/`: choose an existing organization you administer or create a
+2. **Workspace** at `/workspace`: choose an existing organization you administer or create a
    local one. It does not create a GitHub organization.
 3. **Project:** choose/create a local project. New projects are disabled while
    unlinked. They start with a zero dispatch-unit budget; configure policy,
@@ -133,7 +133,7 @@ not supported by a hidden reset endpoint.
    have only one binding; the same repository cannot be bound twice within the
    same local organization. Rebinding requires a future explicit migration.
 5. **Open project Inbox:** selects the active project for this browser session.
-   Use **Switch project** to return to Workspace Management and choose another linked project.
+   Use **Active project** in the top bar, or **Switch project** to return to Workspace, to choose another linked project.
    Reloading preserves database records and the active session scope.
 6. Configure a signed source/receiver and local forwarding using the
    [webhook runbook](public-webhooks.md) and [Inbox runbook](web/inbox.md).
@@ -268,14 +268,14 @@ migration, source setup and model execution have not been performed here.
 
 ## Workspace Management navigation (issue #50)
 
-The **Workspace** item in the left menu now opens **Workspace Management** at
-`/`, containing the organization/project creation, selection and repository
+The **Workspace** item in the left menu opens Workspace Management at
+`/workspace` (moved from `/` in issue #112), containing the organization/project creation, selection and repository
 connection flow. There is no separate Workspace setup menu entry. Login and
-Inbox project switching point to Workspace. `/onboarding` remains a compatibility
-redirect into `/`, including the existing OAuth callback destination.
+Inbox project switching point there. `/onboarding` remains a compatibility
+redirect into `/workspace`, including the existing OAuth callback destination.
 
-The former synthetic overview is available at `/preview`, linked from Workspace
-Management; it keeps its explicit preview labels. Workspace Management reads the
+The former synthetic overview is available at `/preview`, linked from the
+**Synthetic preview** menu item; it keeps its explicit preview labels. Workspace Management reads the
 local session/API and never fills a missing session with sample organizations.
 Future edit/delete capabilities belong in this same management screen, under a
 separately scoped change with appropriate permissions and confirmation; this

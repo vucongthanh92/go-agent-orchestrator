@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { mutation, WorkspaceError, workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 
 type Input = { title: string; description: string; base_sha: string }
 type Receipt = { task_id: string; run_id: string; state: string }
@@ -9,10 +9,16 @@ export function CreateManualTask({
   project,
   csrf,
   disabled,
+  repository,
+  branch,
+  onCreated,
 }: {
   project: string
   csrf: string
   disabled: boolean
+  repository?: string
+  branch?: string
+  onCreated?: () => void
 }) {
   const intent = useRef<{ key: string; body: Input } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -44,6 +50,7 @@ export function CreateManualTask({
         mutation(csrf, intent.current.body, intent.current.key),
       )
       setReceipt(result)
+      onCreated?.()
       intent.current = null
       setRetry(false)
       form.reset()
@@ -68,6 +75,13 @@ export function CreateManualTask({
   return (
     <section className={styles.card}>
       <h2>Create manual task</h2>
+      {repository && (
+        <p>
+          Repository <code>{repository.replace('https://github.com/', '')}</code>, branch{' '}
+          <code>{branch ?? 'unavailable'}</code>. Copy a full commit SHA from that branch. The
+          server checks that the commit is reachable before it creates the task.
+        </p>
+      )}
       <form onSubmit={(event) => void submit(event)}>
         <label>
           Task title
@@ -81,6 +95,7 @@ export function CreateManualTask({
           Commit SHA
           <input
             name="base_sha"
+            className={styles.mono}
             required
             pattern="[A-Fa-f0-9]{40}"
             maxLength={40}
@@ -91,7 +106,11 @@ export function CreateManualTask({
           {busy ? 'Verifying commit…' : retry ? 'Retry same request' : 'Create task'}
         </button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
       {receipt && (
         <p role="status">
           Task {receipt.task_id} created with run {receipt.run_id}.

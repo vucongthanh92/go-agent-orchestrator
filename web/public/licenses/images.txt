@@ -1,0 +1,7 @@
+favicon.svg: Go gopher
+
+The Go gopher was designed by Renee French and is licensed under the Creative
+Commons Attribution 4.0 license. This file is a new vector drawing of it.
+
+Source: https://go.dev/blog/gopher
+License: https://creativecommons.org/licenses/by/4.0/

@@ -3,7 +3,7 @@
 This slice extends the read-only foundation with an explicitly simulated workflow.
 No API, database, credentials, runtime, repository writes or GitHub publication
 are involved. The original read-only run remains available at
-`/runs/preview-credit-01`.
+`/preview/runs/preview-credit-01`.
 
 ## Start locally
 
@@ -17,7 +17,7 @@ npm run dev
 ```
 
 Open http://127.0.0.1:5173/preview and select **Start interactive demo**, or visit
-http://127.0.0.1:5173/demo directly. Vite listens on loopback only; Ctrl+C stops it.
+http://127.0.0.1:5173/preview/demo directly. Vite listens on loopback only; Ctrl+C stops it.
 If port 5173 is already occupied, stop the server you own or choose another port
 with `npm run dev -- --port 5174`. There is no database setup or login step.
 
@@ -44,7 +44,7 @@ steps, not audit evidence. The backend remains authoritative for all real gates.
 
 - **Concept:** `useReducer` represents a small state machine; actions describe
   intent, and a pure reducer calculates the next display state.
-- **Files:** `src/features/demo/model.ts` owns transitions; `src/pages/DemoPage.tsx`
+- **Files:** `src/features/demo/model.ts` owns transitions; `src/pages/preview/DemoPage.tsx`
   uses controlled inputs and renders state; the CSS Module owns responsive layout.
 - **Exercise:** add explanatory copy to a stage or add another synthetic project.
   Keep gate confirmations separate and terminal runs closed.

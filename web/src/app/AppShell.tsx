@@ -1,26 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { WorkspaceSwitcher } from '../features/workspace/WorkspaceSwitcher'
-import { useWorkspace } from '../features/workspace/useWorkspace'
 import { Icon } from '../components/Icon'
+import { WorkspaceSwitcher } from '../features/workspace/WorkspaceSwitcher'
+import { NavBadge } from './NavBadge'
+import { sections } from './navigation'
+import { TopBar } from './TopBar'
 import styles from './AppShell.module.css'
-
-const navigation = [
-  { to: '/', label: 'Workspace', icon: 'workspace' },
-  { to: '/my-tasks', label: 'My Tasks', icon: 'workspace' },
-  { to: '/tasks', label: 'Project tasks', icon: 'pipeline' },
-  { to: '/inbox', label: 'Issue Inbox', icon: 'pipeline' },
-  { to: '/usage', label: 'Tokens & budgets', icon: 'settings' },
-  { to: '/demo', label: 'Interactive demo', icon: 'pipeline' },
-  { to: '/runs/preview-credit-01', label: 'Runs & gates', icon: 'pipeline' },
-  { to: '/settings', label: 'Policy & access', icon: 'settings' },
-] as const
 
 export function AppShell() {
   const { pathname } = useLocation()
-  const isLocal = ['/', '/inbox', '/login', '/onboarding'].includes(pathname)
-  const localContext = pathname === '/inbox' ? 'Issue intake' : 'Workspace Management'
-  const { query } = useWorkspace()
+  const isPreview = pathname === '/preview' || pathname.startsWith('/preview/')
+  const [collapsed, setCollapsed] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
   // Move keyboard/screen-reader focus after navigation, not on initial load.
@@ -30,61 +21,76 @@ export function AppShell() {
   }, [pathname])
 
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${collapsed ? styles.collapsed : ''}`}>
       <a className={styles.skipLink} href="#workspace-content">
         Skip to content
       </a>
-      <header className={styles.topbar}>
-        <NavLink className={styles.brand} to="/" aria-label="go-agent-orchestrator home">
-          <span className={styles.mark} aria-hidden="true">
-            go
-          </span>
-          <span>
-            <strong>go-agent-orchestrator</strong>
-            <small>LOCAL WORKSPACE · HUMAN GOVERNANCE</small>
-          </span>
-        </NavLink>
-        <span className={styles.context}>
-          Personal workspace <span aria-hidden="true">/</span>{' '}
-          {isLocal ? localContext : 'Multi-project preview'}
-        </span>
-        <span className={styles.connection}>
-          {isLocal ? 'Local workspace · session checked on page' : 'Preview · API not connected'}
-        </span>
-      </header>
-      <div className={styles.previewBanner}>
-        <strong>{isLocal ? 'Local workspace' : 'Synthetic preview'}</strong>
-        <span>
-          {isLocal
-            ? 'Workspace Management and Inbox use the local API. Demo screens use labeled sample data.'
-            : 'Sample data only. No model calls, real approvals or publication.'}
-        </span>
-      </div>
-      {!isLocal && <WorkspaceSwitcher />}
-      <div className={styles.workspace}>
-        <nav className={styles.sidebar} aria-label="Main navigation">
-          <p className={styles.navHeading}>Your workspace</p>
-          <div className={styles.navLinks}>
-            {navigation.map(({ to, label, icon }) => (
-              <NavLink
-                key={to}
-                to={
-                  to === '/tasks' || to === '/my-tasks' || to === '/usage' ? `${to}${query()}` : to
-                }
-                end={to === '/'}
-                className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
-              >
-                <Icon name={icon} />
-                {label}
-              </NavLink>
-            ))}
-          </div>
-          <div className={styles.sidebarNote}>
-            <span>LOCAL BY DESIGN</span>
-            <p>A calm place to review each step before work moves forward.</p>
-            <small>Web foundation · issue #34</small>
+      <div className={styles.sidebar}>
+        <div className={styles.brandRow}>
+          <NavLink className={styles.brand} to="/workspace" aria-label="go-agent-orchestrator home">
+            <img className={styles.mark} src="/favicon.svg" alt="" />
+            <span className={styles.wide}>
+              <strong>go-agent-orchestrator</strong>
+              <small>Local control plane</small>
+            </span>
+          </NavLink>
+          <button
+            className={styles.menuButton}
+            aria-expanded={menuOpen}
+            aria-controls="main-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Icon name="menu" />
+            Menu
+          </button>
+        </div>
+        <nav
+          id="main-navigation"
+          className={`${styles.nav} ${menuOpen ? styles.navOpen : ''}`}
+          aria-label="Main navigation"
+        >
+          {sections.map(({ title, items }) => (
+            <div key={title} className={styles.navSection}>
+              <p className={styles.wide}>{title}</p>
+              {items.map(({ to, label, icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  title={collapsed ? label : undefined}
+                  className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon name={icon} />
+                  <span className={styles.wide}>{label}</span>
+                  {!isPreview && <NavBadge to={to} />}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+          <div className={styles.navFooter}>
+            <NavLink
+              to="/preview"
+              title={collapsed ? 'Synthetic preview' : undefined}
+              className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="demo" />
+              <span className={styles.wide}>Synthetic preview</span>
+            </NavLink>
+            <button
+              className={styles.collapse}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setCollapsed((value) => !value)}
+            >
+              {collapsed ? '»' : '« Collapse sidebar'}
+            </button>
           </div>
         </nav>
+      </div>
+      <div className={styles.column}>
+        {/* Preview routes never mount TopBar or badges, so they never call the API. */}
+        {isPreview ? <WorkspaceSwitcher /> : <TopBar />}
         <main ref={main} tabIndex={-1} id="workspace-content" className={styles.content}>
           <Outlet />
         </main>

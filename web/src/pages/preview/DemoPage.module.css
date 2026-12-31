@@ -1,0 +1,75 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0 16px;
+  align-items: start;
+}
+.introList {
+  padding-left: 20px;
+}
+.runHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.runHeading p,
+.runHeading h2 {
+  margin: 0;
+}
+.timeline {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.timeline li {
+  display: flex;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.timeline h3,
+.timeline p {
+  margin: 0;
+}
+.timeline .current {
+  background: var(--accent-soft);
+  border-color: #bfd2fb;
+}
+.number {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.evidence {
+  padding: 12px;
+  margin-top: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.activityTitle {
+  margin-top: 16px;
+}
+.activity {
+  padding-left: 18px;
+  margin: 0;
+  font-size: 12px;
+}
+.columns aside > button {
+  margin: 4px 8px 4px 0;
+}
+@media (max-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

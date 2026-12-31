@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { StatusBadge } from '../../components/StatusBadge'
 import { mutation, workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 
 type Provider = 'github' | 'jira'
 type Connection = {
@@ -18,13 +19,13 @@ type SyncStatus = {
   last_result: '' | 'progress' | 'complete' | 'unavailable'
   last_checked_at: string | null
 }
-type Status = {
+export type SourceStatus = {
   connections: Connection[]
   jira_configured: boolean
   sync_enabled: boolean
   sync: SyncStatus[] | null
 }
-type Props = { project: string; csrf: string; disabled: boolean }
+type Props = { project: string; csrf: string; disabled: boolean; onChanged?: () => void }
 type Pending = { provider: Provider; payload: Record<string, string | number>; key: string }
 
 const providers: { id: Provider; label: string }[] = [
@@ -32,9 +33,9 @@ const providers: { id: Provider; label: string }[] = [
   { id: 'jira', label: 'Jira Cloud' },
 ]
 
-export function TaskSources({ project, csrf, disabled }: Props) {
+export function TaskSources({ project, csrf, disabled, onChanged }: Props) {
   const path = `workspace/projects/${project}/task-sources`
-  const [status, setStatus] = useState<Status | null>(null)
+  const [status, setStatus] = useState<SourceStatus | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [cloud, setCloud] = useState('')
@@ -45,7 +46,7 @@ export function TaskSources({ project, csrf, disabled }: Props) {
 
   useEffect(() => {
     let mounted = true
-    void workspaceRequest<Status>(path)
+    void workspaceRequest<SourceStatus>(path)
       .then((result) => {
         if (!mounted) return
         setStatus(result)
@@ -71,7 +72,7 @@ export function TaskSources({ project, csrf, disabled }: Props) {
     if (!syncEnabled || busy) return
     let mounted = true
     const timer = window.setInterval(() => {
-      void workspaceRequest<Status>(path)
+      void workspaceRequest<SourceStatus>(path)
         .then((result) => {
           if (mounted) setStatus(result)
         })
@@ -90,7 +91,7 @@ export function TaskSources({ project, csrf, disabled }: Props) {
     setError('')
     try {
       await workspaceRequest(`${path}/${provider}/sync`, mutation(csrf, payload))
-      setStatus(await workspaceRequest<Status>(path))
+      setStatus(await workspaceRequest<SourceStatus>(path))
     } catch {
       setError('Sync request could not be confirmed. Reload Workspace to see its status.')
     } finally {
@@ -120,7 +121,8 @@ export function TaskSources({ project, csrf, disabled }: Props) {
         pending.current = null
       }
       submitted = true
-      setStatus(await workspaceRequest<Status>(path))
+      setStatus(await workspaceRequest<SourceStatus>(path))
+      onChanged?.()
     } catch {
       setError(
         submitted
@@ -144,13 +146,17 @@ export function TaskSources({ project, csrf, disabled }: Props) {
             <section key={id}>
               <h3>{label}</h3>
               <p>
-                {connection
-                  ? connection.available
-                    ? 'Verified'
-                    : 'Unavailable'
-                  : 'Not configured'}
-                {connection &&
-                  ` · Last checked ${new Date(connection.checked_at).toLocaleString()}`}
+                <StatusBadge
+                  tone={!connection ? 'neutral' : connection.available ? 'success' : 'danger'}
+                  label={
+                    !connection
+                      ? 'Not configured'
+                      : connection.available
+                        ? 'Verified'
+                        : 'Unavailable'
+                  }
+                />
+                {connection && ` Last checked ${new Date(connection.checked_at).toLocaleString()}`}
               </p>
               {id === 'jira' && status.jira_configured && (
                 <>
@@ -176,26 +182,26 @@ export function TaskSources({ project, csrf, disabled }: Props) {
               {id === 'jira' && !status.jira_configured && (
                 <p>Configure Jira credentials on the appliance to connect a project.</p>
               )}
-              {(!connection || id === 'jira') && (
-                <button
-                  type="button"
-                  disabled={busy || disabled || !canConfigure}
-                  onClick={() => void submit(id, false)}
-                >
-                  {connection ? `Save ${label} connection` : `Connect ${label}`}
-                </button>
-              )}
-              {connection && (
-                <button
-                  type="button"
-                  disabled={busy || disabled}
-                  onClick={() => void submit(id, true)}
-                >
-                  {`Recheck ${label}`}
-                </button>
-              )}
-              {connection && syncEnabled && (
-                <>
+              <div className={styles.actions}>
+                {(!connection || id === 'jira') && (
+                  <button
+                    type="button"
+                    disabled={busy || disabled || !canConfigure}
+                    onClick={() => void submit(id, false)}
+                  >
+                    {connection ? `Save ${label} connection` : `Connect ${label}`}
+                  </button>
+                )}
+                {connection && (
+                  <button
+                    type="button"
+                    disabled={busy || disabled}
+                    onClick={() => void submit(id, true)}
+                  >
+                    {`Recheck ${label}`}
+                  </button>
+                )}
+                {connection && syncEnabled && (
                   <button
                     type="button"
                     disabled={busy || disabled || syncStatus?.running || syncStatus?.pending}
@@ -203,6 +209,10 @@ export function TaskSources({ project, csrf, disabled }: Props) {
                   >
                     {`Sync ${label} now`}
                   </button>
+                )}
+              </div>
+              {connection && syncEnabled && (
+                <>
                   <label className={styles.confirm}>
                     <input
                       type="checkbox"

@@ -1,0 +1,66 @@
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+.scope strong {
+  color: var(--ink);
+}
+.source + .source {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.source > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted-strong);
+}
+.source strong {
+  color: var(--ink);
+}
+.source details {
+  margin-top: 4px;
+}
+.search {
+  flex: 1 1 200px;
+}
+.selected,
+.selected:hover {
+  background: var(--accent-soft);
+}
+button.ticket {
+  min-height: 0;
+  padding: 0;
+  font-weight: 600;
+  color: var(--accent-strong);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+}
+button.ticket:hover {
+  text-decoration: underline;
+}
+.body {
+  max-height: 320px;
+  overflow: auto;
+  font-family: var(--sans);
+  font-size: 13px;
+}
+.result {
+  padding: 12px;
+  overflow-wrap: anywhere;
+  background: var(--success-soft);
+  border: 1px solid var(--success-line);
+  border-radius: var(--radius);
+}
+.result p {
+  margin: 4px 0 0;
+}

@@ -1,76 +1,63 @@
 import { Link, useParams } from 'react-router'
-import { GovernanceInspector } from '../components/GovernanceInspector'
-import { PipelineStep } from '../components/PipelineStep'
-import { usePreviewRun } from '../features/runs/usePreviewRun'
-import styles from '../components/Workspace.module.css'
+import type { Project } from '../features/onboarding/api'
+import { RecordLookup } from '../features/records/RecordLookup'
+import type { TaskRecord } from '../features/records/states'
+import { sourceIssue, useIntake } from '../features/records/useProjectRecords'
+import { toRunDetail } from '../features/runs/liveRun'
+import { RunDetail } from '../features/runs/RunDetail'
+import { ProjectGate } from '../features/session/ProjectGate'
+import { useExecutionProfile } from '../features/session/projectQueries'
+import ui from '../components/ui.module.css'
 
 export function RunPage() {
   const { runId = '' } = useParams()
-  const query = usePreviewRun(runId)
-  if (query.isPending)
-    return (
-      <p role="status" className={styles.pageNotice}>
-        Loading preview…
-      </p>
-    )
-  if (query.isError)
-    return (
-      <section className={styles.pageNotice}>
-        <h1>Preview run not found</h1>
-        <p>This foundation contains one synthetic fixture, not a live run directory.</p>
-        <Link to="/">Return to workspace</Link>
-      </section>
-    )
-  const run = query.data
-  const reservedAndUsed = run.quota.used + run.quota.reserved
   return (
-    <div className={styles.runLayout}>
-      <section className={styles.pipeline} aria-labelledby="run-title">
-        <Link className={styles.breadcrumb} to="/">
-          Workspace
-        </Link>
-        <span className={styles.muted}> / Run preview</span>
-        <header className={styles.runHeader}>
-          <p className={styles.eyebrow}>Runs &amp; gates · synthetic fixture</p>
-          <h1 id="run-title">{run.title}</h1>
-          <p className={styles.muted}>Five roles. Three human decisions. One controlled path.</p>
-          <div className={styles.runMeta}>
-            <code>{run.id}</code>
-            <span>{run.repository}</span>
-            <span>CI: not connected</span>
-          </div>
-        </header>
-        <div className={styles.previewNote}>
-          <strong>Awaiting plan review — preview only</strong>
-          <p>
-            The sample shows what a governed run will look like. Current versions, digests and lease
-            state must come from the API.
-          </p>
-        </div>
-        <div className={styles.sectionHeading}>
-          <h2>Workspace pipeline</h2>
-          <span className={styles.muted}>01 / 05 stages</span>
-        </div>
-        <ol className={styles.timeline}>
-          {run.steps.map((step, index) => (
-            <PipelineStep key={step.id} step={step} order={index + 1} />
-          ))}
-        </ol>
-        <section className={styles.quota} aria-labelledby="quota-heading">
-          <div className={styles.sectionHeading}>
-            <h2 id="quota-heading">Dispatch usage</h2>
-            <span className={styles.muted}>Illustrative · not billing</span>
-          </div>
-          <label htmlFor="quota-progress">
-            Used and reserved: {reservedAndUsed} / {run.quota.limit} units
-          </label>
-          <progress id="quota-progress" value={reservedAndUsed} max={run.quota.limit} />
-          <p>
-            {run.quota.used} used · {run.quota.reserved} reserved. Real usage remains server-owned.
-          </p>
-        </section>
-      </section>
-      <GovernanceInspector />
-    </div>
+    <section className={ui.page}>
+      <ProjectGate>
+        {(project) => (
+          <RecordLookup
+            project={project.id}
+            noun="run"
+            find={(task) => task.runs.some((run) => run.run_id === runId)}
+          >
+            {(task) => <LiveRun key={runId} project={project} task={task} runId={runId} />}
+          </RecordLookup>
+        )}
+      </ProjectGate>
+    </section>
+  )
+}
+
+type Props = { project: Project; task: TaskRecord; runId: string }
+
+function LiveRun({ project, task, runId }: Props) {
+  const intake = useIntake(project.id)
+  const profile = useExecutionProfile(project.archived_at ? undefined : project.id)
+  const record = task.runs.find((run) => run.run_id === runId)!
+  const issue = sourceIssue(intake.data?.items, task.id)
+  const run = toRunDetail(task, record, {
+    title: issue?.snapshot.title,
+    repository: project.repository.replace('https://github.com/', ''),
+    branch: profile.data?.profile.target_branch,
+  })
+  return (
+    <RunDetail
+      run={run}
+      needsHuman={record.state === 'NEEDS_HUMAN'}
+      breadcrumb={
+        <>
+          <Link to="/runs">Runs</Link> / <Link to={`/tasks/${task.id}`}>Task</Link>
+          {issue && (
+            <>
+              {' '}
+              /{' '}
+              <a href={issue.snapshot.url} target="_blank" rel="noreferrer">
+                Ticket {issue.snapshot.key}
+              </a>
+            </>
+          )}
+        </>
+      }
+    />
   )
 }
