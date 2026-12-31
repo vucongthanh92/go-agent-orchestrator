@@ -1,4 +1,5 @@
 import { agents, budget, ledger, number, taskBudget, totals } from './model'
+import ui from '../../components/ui.module.css'
 import styles from './Usage.module.css'
 
 export function TaskUsage({ taskId }: { taskId: string }) {
@@ -7,8 +8,8 @@ export function TaskUsage({ taskId }: { taskId: string }) {
   const allocation = taskBudget(taskId)
   const balance = budget(allocation.limit, usage.total, allocation.reserved)
   return (
-    <section className={styles.panel}>
-      <p className={styles.eyebrow}>Synthetic token ledger</p>
+    <section className={ui.card}>
+      <p className={ui.small}>Synthetic token ledger</p>
       <h2>Task token usage</h2>
       <p>
         All fixture runs combined, including cancelled attempts. Task lifetime budget does not

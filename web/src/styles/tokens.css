@@ -1,15 +1,26 @@
 :root {
-  --canvas: #faf7f2;
-  --surface: #fffdf9;
-  --subtle: #f2ece1;
-  --ink: #28251f;
-  --muted: #6a6257;
-  --line: #dfd7c8;
-  --accent: #9e472a;
-  --accent-soft: #f5e9df;
-  --olive: #3f6212;
-  --olive-soft: #eef3e6;
+  --canvas: #f6f8fb;
+  --surface: #ffffff;
+  --subtle: #eef2f7;
+  --ink: #17212f;
+  --muted: #64748b;
+  /* Same role as --muted, dark enough for small text on canvas and subtle fills. */
+  --muted-strong: #526077;
+  --line: #d9e1ea;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #e8f0ff;
+  --success: #0b7a55;
+  --success-soft: #e6f6ef;
+  --success-line: #a9dcc6;
+  --warning: #8a5a00;
+  --warning-soft: #fff6de;
+  --warning-line: #f0d48a;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --danger-line: #f3b8b2;
+  --radius: 6px;
+  --shadow: 0 1px 2px rgb(23 33 47 / 6%);
   --sans: 'Inter Variable', system-ui, sans-serif;
-  --serif: 'Newsreader Variable', Georgia, serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }

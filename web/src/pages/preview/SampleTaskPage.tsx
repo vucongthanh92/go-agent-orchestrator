@@ -1,35 +1,40 @@
 import { Link, useParams } from 'react-router'
-import { TaskUsage } from '../features/usage/TaskUsage'
-import { memberName, tasks } from '../features/workspace/fixtures'
-import { useWorkspace } from '../features/workspace/useWorkspace'
-import styles from '../features/workspace/Workspace.module.css'
+import { TaskUsage } from '../../features/usage/TaskUsage'
+import { memberName, tasks } from '../../features/workspace/fixtures'
+import { useWorkspace } from '../../features/workspace/useWorkspace'
+import { PageHeader } from '../../components/PageHeader'
+import ui from '../../components/ui.module.css'
+import styles from '../../features/workspace/Workspace.module.css'
 
-export function TaskDetailPage() {
+export function SampleTaskPage() {
   const { projectId, taskId } = useParams()
   const { user, available, query } = useWorkspace()
   const project = available.find((item) => item.id === projectId)
   const task = tasks.find((item) => item.id === taskId && item.projectId === projectId)
   if (!project || !task)
     return (
-      <section className={styles.page}>
+      <section className={ui.page}>
         <h1>Task unavailable</h1>
         <p>Unknown task, mismatched project, or no access for the preview owner.</p>
-        <Link to={`/my-tasks${query('all')}`}>Return to My Tasks</Link>
+        <Link to={`/preview/tasks/mine${query('all')}`}>Return to My Tasks</Link>
       </section>
     )
   return (
-    <section className={styles.page}>
-      <Link className={styles.back} to={`/tasks${query(project.id)}`}>
-        ← {project.name} tasks
-      </Link>
-      <p className={styles.eyebrow}>
-        {project.organization} / {project.name} / {task.id}
-      </p>
-      <h1>{task.title}</h1>
-      <p className={styles.intro}>{task.description}</p>
+    <section className={ui.page}>
+      <PageHeader
+        title={task.title}
+        breadcrumb={
+          <>
+            <Link to={`/preview/tasks${query(project.id)}`}>← {project.name} tasks</Link> ·{' '}
+            {project.organization} / {project.name} / {task.id}
+          </>
+        }
+      >
+        {task.description}
+      </PageHeader>
       <div className={styles.detailGrid}>
         <div>
-          <section className={styles.panel}>
+          <section className={ui.card}>
             <h2>Acceptance criteria</h2>
             <ul>
               {task.acceptance.map((criterion) => (
@@ -39,7 +44,7 @@ export function TaskDetailPage() {
             <p>Synthetic expectations, not verified test evidence.</p>
           </section>
           <TaskUsage taskId={task.id} />
-          <section className={styles.panel}>
+          <section className={ui.card}>
             <h2>Run history</h2>
             <p>
               A task describes work; each run is a separate attempt. All entries here are fixtures.
@@ -56,16 +61,16 @@ export function TaskDetailPage() {
               <p>No runs yet. This sample task is queued.</p>
             )}
           </section>
-          <section className={styles.panel}>
+          <section className={ui.card}>
             <h2>Explore the workflow</h2>
             <p>
               The separate interactive demo always uses its own credit fixture. It does not modify
               this task.
             </p>
-            <Link to="/demo">Open standalone workflow demo</Link>
+            <Link to="/preview/demo">Open standalone workflow demo</Link>
           </section>
         </div>
-        <aside className={styles.panel}>
+        <aside className={ui.card}>
           <h2>Responsibility</h2>
           <dl className={styles.responsibility}>
             <dt>Requester</dt>

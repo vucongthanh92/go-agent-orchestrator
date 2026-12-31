@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { mutation, WorkspaceError, workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 
 type Settings = {
   verifier_image?: string
@@ -18,7 +18,7 @@ type Settings = {
     max_repairs: number
   }
 }
-type Saved = {
+export type SavedProfile = {
   configured: boolean
   revision: number
   profile: Settings & { repository_id: number; target_branch: string }
@@ -31,7 +31,7 @@ type Form = {
   allowed: string
   denied: string
 }
-type Props = { project: string; csrf: string; disabled: boolean }
+type Props = { project: string; csrf: string; disabled: boolean; onSaved?: () => void }
 
 const lines = (text: string) =>
   text
@@ -50,9 +50,9 @@ function toForm(profile: Settings): Form {
   }
 }
 
-export function ExecutionProfile({ project, csrf, disabled }: Props) {
+export function ExecutionProfile({ project, csrf, disabled, onSaved }: Props) {
   const path = `workspace/projects/${project}/execution-profile`
-  const [saved, setSaved] = useState<Saved | null>(null)
+  const [saved, setSaved] = useState<SavedProfile | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -60,7 +60,7 @@ export function ExecutionProfile({ project, csrf, disabled }: Props) {
   const [error, setError] = useState('')
   const request = useRef<{ body: string; key: string } | null>(null)
 
-  function show(result: Saved) {
+  function show(result: SavedProfile) {
     setSaved(result)
     setForm(toForm(result.profile))
     setConfirmed(false)
@@ -68,7 +68,7 @@ export function ExecutionProfile({ project, csrf, disabled }: Props) {
 
   useEffect(() => {
     let mounted = true
-    void workspaceRequest<Saved>(path)
+    void workspaceRequest<SavedProfile>(path)
       .then((result) => {
         if (mounted) show(result)
       })
@@ -110,9 +110,10 @@ export function ExecutionProfile({ project, csrf, disabled }: Props) {
     setError('')
     setMessage('')
     try {
-      show(await workspaceRequest<Saved>(path, mutation(csrf, payload, request.current.key)))
+      show(await workspaceRequest<SavedProfile>(path, mutation(csrf, payload, request.current.key)))
       request.current = null
       setMessage('Execution profile saved. New tasks use it.')
+      onSaved?.()
     } catch (caught) {
       const status = caught instanceof WorkspaceError ? caught.status : 0
       setError(

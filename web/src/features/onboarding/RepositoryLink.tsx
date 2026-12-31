@@ -1,8 +1,7 @@
 import { Link } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import { mutation, workspaceRequest, type Project, type Repository } from './api'
-import styles from '../../pages/InboxPage.module.css'
-import formStyles from './onboarding.module.css'
+import styles from '../../components/ui.module.css'
 
 type Props = { csrf: string; project: Project; onLinked: () => Promise<void> }
 export function RepositoryLink({ csrf, project, onLinked }: Props) {
@@ -141,7 +140,6 @@ export function RepositoryLink({ csrf, project, onLinked }: Props) {
           <label>
             Public repository
             <select
-              className={formStyles.select}
               value={selected}
               disabled={busy || frozen}
               onChange={(event) => {

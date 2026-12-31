@@ -1,3 +1,5 @@
+import { limited } from '../../lib/limit'
+
 export type LocalSession = {
   project_id: string
   user_id: string
@@ -43,12 +45,14 @@ export class InboxError extends Error {
   }
 }
 export async function inboxRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/v1/ui/${path}`, {
-    ...init,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
-  })
+  const response = await limited(() =>
+    fetch(`/v1/ui/${path}`, {
+      ...init,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    }),
+  )
   if (!response.ok) throw new InboxError(response.status)
   return response.json() as Promise<T>
 }
@@ -63,4 +67,8 @@ export function forwardCommand(source: Source, repository: string) {
   )
     return null
   return `gh webhook forward --repo=${match[1]} --events=issues --url=${source.receiver_url} --secret='<dedicated-development-secret>'`
+}
+
+export function providerName(provider: string | undefined) {
+  return provider === 'github' ? 'GitHub Issues' : provider === 'jira' ? 'Jira Cloud' : 'Unknown'
 }

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { mutation, workspaceRequest } from './api'
-import styles from '../../pages/InboxPage.module.css'
+import styles from '../../components/ui.module.css'
 
 type Props = {
   project: string

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { workspaceRequest, WorkspaceError, type LoginStatus } from '../features/onboarding/api'
-import styles from './InboxPage.module.css'
+import { PageHeader } from '../components/PageHeader'
+import styles from '../components/ui.module.css'
 
 export function LoginPage() {
   const [status, setStatus] = useState<LoginStatus | null>(null)
@@ -50,12 +51,10 @@ export function LoginPage() {
   }
   return (
     <section className={styles.page}>
-      <p className={styles.eyebrow}>LOCAL OWNER · GITHUB SIGN-IN</p>
-      <h1>Your workspace starts here</h1>
-      <p className={styles.intro}>
+      <PageHeader title="Your workspace starts here">
         Sign in as this installation’s owner, then organize projects and connect public GitHub
         repositories.
-      </p>
+      </PageHeader>
       {query.has('result') && (
         <p role="alert" className={styles.error}>
           Sign-in was denied, expired or could not be verified. Start a fresh sign-in; do not reload
@@ -71,7 +70,7 @@ export function LoginPage() {
         {status?.session && (
           <>
             <h2>Welcome, {status.session.display_name}</h2>
-            <Link to="/">Manage organizations and projects</Link>
+            <Link to="/settings">Manage organizations and projects</Link>
           </>
         )}
         <>

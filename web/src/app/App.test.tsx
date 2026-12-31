@@ -37,18 +37,35 @@ describe('read-only workspace', () => {
   })
 
   it('does not invent a run when the route ID is unknown', async () => {
-    renderApp('/runs/not-a-preview')
+    renderApp('/preview/runs/not-a-preview')
     expect(await screen.findByRole('heading', { name: 'Preview run not found' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Approve plan' })).not.toBeInTheDocument()
   })
 
-  it('removes learning from navigation and keeps settings a placeholder', async () => {
+  it('removes learning from navigation and keeps provider controls out of the browser', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 404 }))
     const user = userEvent.setup()
     renderApp()
     expect(screen.queryByRole('link', { name: 'Learning React' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: 'Policy & access' }))
+    await user.click(screen.getByRole('link', { name: 'AI Providers' }))
     expect(screen.getByText(/does not load tokens, edit policy/)).toBeVisible()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Not verified')).toHaveLength(4)
+  })
+
+  it.each([
+    ['/demo', 'Interactive demo'],
+    ['/my-tasks?project=all', 'My Tasks'],
+    ['/tasks?project=credit', 'Project tasks'],
+    ['/usage?project=credit', 'Tokens & budgets'],
+    ['/runs/preview-credit-01', 'Prevent duplicate event credit'],
+    ['/projects/credit/tasks/CR-101', 'Prevent duplicate event credits'],
+  ])('keeps the old sample link %s working without an API call', async (path, heading) => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeVisible()
+    expect(screen.getByText('Synthetic preview', { selector: 'strong' })).toBeVisible()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('does not expose the removed learning route', () => {
@@ -57,7 +74,7 @@ describe('read-only workspace', () => {
   })
 })
 
-it.each(['/', '/onboarding'])(
+it.each(['/settings', '/onboarding'])(
   'opens Workspace Management and keeps legacy setup entry %s compatible',
   async (path) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -80,7 +97,7 @@ it.each(['/', '/onboarding'])(
     renderApp(path)
     expect(await screen.findByRole('heading', { name: 'Workspace Management' })).toBeVisible()
     expect(await screen.findByText('Workspace owner', { exact: true })).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Workspace setup' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create organization' })).toBeVisible()
     expect(screen.queryByText('Sample runs')).not.toBeInTheDocument()

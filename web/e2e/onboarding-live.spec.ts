@@ -30,12 +30,14 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.goto('/login')
   await page.getByRole('button', { name: 'Sign in with GitHub', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
-  await expect(page.getByText('fixture-owner', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(new URL('/', baseURL!).href)
+  await expect(page.getByRole('banner').getByText('fixture-owner', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(new URL('/settings', baseURL!).href)
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  if (await menu.isVisible()) await menu.click()
   await expect(
     page
       .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Workspace', exact: true }),
+      .getByRole('link', { name: 'Settings', exact: true }),
   ).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('link', { name: 'Workspace setup', exact: true })).toHaveCount(0)
   await page
@@ -49,6 +51,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
     .getByLabel('Project name', { exact: true })
     .fill(`Browser project ${testInfo.project.name}`)
   await page.getByRole('button', { name: 'Create project', exact: true }).click()
+  await page.getByRole('tab', { name: 'Repository', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Connect a public repository' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Public repository', exact: true }).selectOption('701')
   const link = page.getByRole('button', { name: 'Link repository', exact: true })
@@ -56,6 +59,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('checkbox', { name: /I confirm this repository/ }).check()
   await link.click()
   await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
+  await page.getByRole('tab', { name: 'General', exact: true }).click()
   const renamedOrg = `Renamed organization ${testInfo.project.name}`
   const renamedProject = `Renamed project ${testInfo.project.name}`
   const latestProject = `Latest project ${testInfo.project.name}`
@@ -78,7 +82,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await expect(page.getByRole('button', { name: 'Edit project', exact: true })).toBeVisible()
   const stale = await page.context().newPage()
   stale.on('pageerror', (error) => errors.push(error.message))
-  await stale.goto('/')
+  await stale.goto('/settings')
   await stale
     .getByRole('combobox', { name: 'Organization', exact: true })
     .selectOption({ label: renamedOrg })
@@ -99,6 +103,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
     stale.getByRole('combobox', { name: 'Project', exact: true }).locator('option:checked'),
   ).toHaveText(latestProject)
   await stale.close()
+  await page.getByRole('tab', { name: 'Repository', exact: true }).click()
   await page.getByRole('button', { name: 'Open project Inbox', exact: true }).click()
   await expect(page.getByText('Local Inbox loaded', { exact: true })).toBeVisible()
   await expect(page.getByText('https://github.com/fixture/public', { exact: true })).toBeVisible()
@@ -115,7 +120,9 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page
     .getByRole('combobox', { name: 'Project', exact: true })
     .selectOption({ label: latestProject })
+  await page.getByRole('tab', { name: 'Repository', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Repository connected' })).toBeVisible()
+  await page.getByRole('tab', { name: 'General', exact: true }).click()
   await page.getByRole('button', { name: 'Archive organization', exact: true }).click()
   await expect(page.getByText('Archive child projects first: 1', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm archive', exact: true })).toBeDisabled()
@@ -135,8 +142,10 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
     .selectOption({ label: latestProject })
   await expect(page.getByText('Project archived', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit project', exact: true })).toBeDisabled()
+  await page.getByRole('tab', { name: 'History', exact: true }).click()
   await page.getByRole('button', { name: 'Load history', exact: true }).click()
   await expect(page.getByText('No tasks recorded for this project.', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'General', exact: true }).click()
   await page.getByRole('button', { name: 'Archive organization', exact: true }).click()
   await page.getByLabel('Type the name to archive').fill(renamedOrg)
   await page.getByRole('button', { name: 'Confirm archive', exact: true }).click()
@@ -156,6 +165,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByLabel('Type the name to restore').fill(latestProject)
   await page.getByRole('button', { name: 'Confirm restore', exact: true }).click()
   await expect(page.getByText('Project active', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Repository', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Open project Inbox', exact: true })).toBeEnabled()
   await page.reload()
   await page
@@ -169,6 +179,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('checkbox', { name: 'Confirm this grant for the linked repository' }).check()
   await page.getByRole('button', { name: 'Verify and save grant' }).click()
   await expect(page.getByText('A grant is saved for this project.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Integrations', exact: true }).click()
   await page.getByRole('button', { name: 'Connect GitHub Issues' }).click()
   await expect(page.getByRole('button', { name: 'Recheck GitHub Issues' })).toBeVisible()
   await page.getByLabel('Jira Cloud ID').fill('55555555-5555-4555-8555-555555555555')
@@ -179,6 +190,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await expect(page.getByText('Sync queued', { exact: true })).toBeVisible()
   await page.getByRole('checkbox', { name: 'Sync Jira Cloud periodically' }).click()
   await expect(page.getByRole('checkbox', { name: 'Sync Jira Cloud periodically' })).toBeChecked()
+  await page.getByRole('tab', { name: 'Execution profile', exact: true }).click()
   await expect(page.getByText(/Tasks stay in handoff mode until you save a profile/)).toBeVisible()
   await page.getByLabel('Allowed paths, one per line').fill('.github')
   await page.getByRole('checkbox', { name: /^Approve this profile/ }).check()
@@ -188,6 +200,15 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('checkbox', { name: /^Approve this profile/ }).check()
   await page.getByRole('button', { name: 'Save execution profile' }).click()
   await expect(page.getByText('Saved as policy revision 2 for branch main.')).toBeVisible()
+  // Archiving cleared the active project, so choose it again. The select stays disabled
+  // until the server confirms the switch.
+  const scope = page.getByLabel('Active project')
+  await scope.selectOption({ label: latestProject })
+  await expect(page.getByText('Switching project…')).toHaveCount(0)
+  await expect(scope).toBeEnabled()
+  await expect(scope.locator('option:checked')).toHaveText(latestProject)
+  await page.goto('/tasks')
+  await page.getByRole('button', { name: 'New task', exact: true }).click()
   await page.getByLabel('Task title', { exact: true }).fill('Verify workspace intake')
   await page.getByLabel('Task description', { exact: true }).fill('Create a handoff task.')
   await page.getByLabel('Commit SHA', { exact: true }).fill('a'.repeat(40))
@@ -195,6 +216,20 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await expect(
     page.getByRole('status').filter({ hasText: /Task .* created with run/ }),
   ).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Waiting for a worker' })).toBeVisible()
+  await page.goto('/runs')
+  await page.getByRole('row').getByRole('link').first().click()
+  await expect(page.getByRole('heading', { name: 'Workspace pipeline' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve plan', exact: true })).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('live-run.png'), fullPage: true })
+  await page.goto('/settings?section=history')
+  await page
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption({ label: renamedOrg })
+  await page
+    .getByRole('combobox', { name: 'Project', exact: true })
+    .selectOption({ label: latestProject })
   await page.getByRole('button', { name: 'Load history', exact: true }).click()
   await expect(page.getByText(/^Run [0-9a-f-]{36} · QUEUED · repository$/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -202,7 +237,7 @@ test('offline GitHub sign-in resumes organization, project, public repo and Inbo
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
   await page.goto('/onboarding')
-  await expect(page).toHaveURL(new URL('/', baseURL!).href)
+  await expect(page).toHaveURL(new URL('/settings', baseURL!).href)
   await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
   expect(errors).toEqual([])
   expect(unexpected).toEqual([])

@@ -22,7 +22,7 @@ test('pairs and creates a task from a signed PostgreSQL Inbox entry', async ({
   await code.fill(codes[testInfo.project.name])
   await page.getByRole('button', { name: 'Pair browser', exact: true }).click()
   await expect(page.getByText('Local Inbox loaded', { exact: true })).toBeVisible()
-  await expect(page.getByText('GitHub Issues', { exact: true })).toBeVisible()
+  await expect(page.getByRole('article').getByText('GitHub Issues', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: new RegExp(title) }).click()
   await page.getByLabel('Immutable base SHA').fill('b'.repeat(40))
   const create = page.getByRole('button', { name: 'Create queued task', exact: true })

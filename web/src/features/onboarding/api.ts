@@ -1,3 +1,5 @@
+import { limited } from '../../lib/limit'
+
 export type OwnerSession = {
   user_id: string
   display_name: string
@@ -55,12 +57,14 @@ export class WorkspaceError extends Error {
   }
 }
 export async function workspaceRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/v1/ui/${path}`, {
-    ...init,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
-  })
+  const response = await limited(() =>
+    fetch(`/v1/ui/${path}`, {
+      ...init,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }),
+  )
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null
     throw new WorkspaceError(response.status, typeof body?.error === 'string' ? body.error : '')

@@ -1,0 +1,204 @@
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+}
+.meta > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.meta dt {
+  color: var(--muted-strong);
+}
+.meta dt::after {
+  content: ':';
+}
+.meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+.main {
+  min-width: 0;
+}
+.inspector {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+.inspector .next {
+  font-weight: 500;
+  color: var(--ink);
+}
+.timeline,
+.gates,
+.logs {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 8px 12px;
+  border-radius: var(--radius);
+}
+.current {
+  background: var(--canvas);
+}
+/* The line joins each marker to the next one. */
+.step:not(:last-child)::before,
+.gates li:not(:last-child)::before {
+  position: absolute;
+  top: 36px;
+  bottom: -6px;
+  left: 19.5px;
+  width: 1px;
+  content: '';
+  background: var(--line);
+}
+.stepNumber,
+.gateIndex {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid;
+  border-radius: 50%;
+}
+.step p {
+  margin: 0 0 4px;
+}
+.stepTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.stepTop h3 {
+  margin: 0;
+}
+.step .profile {
+  font-size: 12px;
+  color: var(--ink);
+}
+.gates {
+  margin: 12px 0;
+}
+.gates li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  padding-bottom: 16px;
+}
+.gates li:not(:last-child)::before {
+  top: 28px;
+  bottom: 4px;
+  left: 11.5px;
+}
+.gateIndex {
+  color: var(--muted-strong);
+  background: var(--subtle);
+  border-color: var(--line);
+}
+.gates h3 {
+  margin: 3px 0 4px;
+}
+.gates li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gates h3,
+.gateAction {
+  flex: 1 1 100%;
+}
+.boundary {
+  display: flex;
+  gap: 8px;
+}
+.boundary svg {
+  flex-shrink: 0;
+  color: var(--muted-strong);
+}
+.boundary p {
+  margin: 0;
+}
+.added {
+  color: var(--success);
+}
+.removed {
+  color: var(--danger);
+}
+.diff {
+  padding: 8px 0;
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 2;
+}
+.diff span {
+  display: block;
+  min-width: max-content;
+  padding: 0 12px;
+}
+.add {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.remove {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.context {
+  color: var(--ink);
+}
+.logs {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.logs li {
+  display: grid;
+  grid-template-columns: 64px 80px 90px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 12px;
+}
+.logs li + li {
+  border-top: 1px solid var(--line);
+}
+.logs li > :nth-child(2) {
+  justify-self: start;
+}
+@media (max-width: 1120px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The owner decision comes before the evidence on narrow screens. */
+  .inspector {
+    position: static;
+    order: -1;
+  }
+}
+@media (max-width: 600px) {
+  .logs li {
+    grid-template-columns: auto auto 1fr;
+  }
+  .logs li > div {
+    grid-column: 1 / -1;
+  }
+}

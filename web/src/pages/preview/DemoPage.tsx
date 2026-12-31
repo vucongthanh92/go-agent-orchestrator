@@ -1,5 +1,7 @@
 import { useReducer, useState } from 'react'
-import { actions, demoReducer, stages } from '../features/demo/model'
+import { actions, demoReducer, stages } from '../../features/demo/model'
+import { PageHeader } from '../../components/PageHeader'
+import ui from '../../components/ui.module.css'
 import styles from './DemoPage.module.css'
 
 const details = [
@@ -48,13 +50,11 @@ export function DemoPage() {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.heading}>
-        <p className={styles.eyebrow}>Interactive workspace · demo mode</p>
-        <h1>From an idea to a reviewed change.</h1>
-        <p>Walk through the checkpoints. You decide when the next step begins.</p>
-      </header>
-      <div className={styles.notice}>
+    <div className={ui.page}>
+      <PageHeader title="Interactive demo">
+        From an idea to a reviewed change. You decide when the next step begins.
+      </PageHeader>
+      <div className={ui.warning}>
         <strong>Simulation only — no connected services.</strong>
         <span>
           {' '}
@@ -63,8 +63,8 @@ export function DemoPage() {
       </div>
       {!run ? (
         <div className={styles.columns}>
-          <section className={styles.card}>
-            <p className={styles.eyebrow}>01 / Create a task</p>
+          <section className={ui.card}>
+            <p className={ui.small}>01 / Create a task</p>
             <h2>What shall we work on?</h2>
             <form
               onSubmit={(event) => {
@@ -89,16 +89,16 @@ export function DemoPage() {
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
               />
-              <p className={styles.hint}>
+              <p className={ui.small}>
                 The fixture always demonstrates unique event credits, regardless of the title.
               </p>
-              <button className={styles.primary} disabled={!title.trim()} type="submit">
+              <button className={ui.primary} disabled={!title.trim()} type="submit">
                 Create demo task
               </button>
             </form>
           </section>
-          <aside className={styles.card}>
-            <p className={styles.eyebrow}>The working agreement</p>
+          <aside className={ui.card}>
+            <p className={ui.small}>The working agreement</p>
             <h2>Small steps. Explicit gates.</h2>
             <ol className={styles.introList}>
               <li>Review a proposed plan.</li>
@@ -116,16 +116,14 @@ export function DemoPage() {
         <>
           <div className={styles.runHeading}>
             <div>
-              <p className={styles.eyebrow}>{run.project} / demo-run-01</p>
+              <p className={ui.small}>{run.project} / demo-run-01</p>
               <h2>{run.title}</h2>
             </div>
-            <button className={styles.secondary} onClick={reset}>
-              Reset demo
-            </button>
+            <button onClick={reset}>Reset demo</button>
           </div>
           <div className={styles.columns}>
-            <section className={styles.card} aria-label="Demo pipeline">
-              <div className={styles.sectionTitle}>
+            <section className={ui.card} aria-label="Demo pipeline">
+              <div className={ui.sectionHeading}>
                 <h2>Workspace pipeline</h2>
                 <span>Mock evidence</span>
               </div>
@@ -153,7 +151,7 @@ export function DemoPage() {
                 ))}
               </ol>
               <button
-                className={styles.textButton}
+                className={ui.link}
                 aria-expanded={showEvidence}
                 aria-controls="demo-evidence"
                 onClick={() => setShowEvidence((value) => !value)}
@@ -171,8 +169,8 @@ export function DemoPage() {
                 </div>
               )}
             </section>
-            <aside className={styles.card} aria-label="Demo checkpoint">
-              <p className={styles.eyebrow}>Governance inspector</p>
+            <aside className={ui.card} aria-label="Demo checkpoint">
+              <p className={ui.small}>Governance inspector</p>
               <div role="status" aria-live="polite">
                 <h2>{run.cancelled ? 'Demo cancelled' : stages[run.stage]}</h2>
                 <p>
@@ -185,7 +183,7 @@ export function DemoPage() {
               {!terminal && (
                 <>
                   {(run.stage === 0 || run.stage === 1 || run.stage === 5) && (
-                    <label className={styles.confirmation}>
+                    <label className={ui.confirm}>
                       <input
                         type="checkbox"
                         checked={confirmed}
@@ -195,7 +193,7 @@ export function DemoPage() {
                     </label>
                   )}
                   <button
-                    className={styles.primary}
+                    className={ui.primary}
                     disabled={(run.stage === 0 || run.stage === 1 || run.stage === 5) && !confirmed}
                     onClick={() => {
                       dispatch({ type: 'advance' })
@@ -204,9 +202,7 @@ export function DemoPage() {
                   >
                     {actions[run.stage]}
                   </button>
-                  <button className={styles.secondary} onClick={() => dispatch({ type: 'cancel' })}>
-                    Cancel demo run
-                  </button>
+                  <button onClick={() => dispatch({ type: 'cancel' })}>Cancel demo run</button>
                 </>
               )}
               {run.stage === 6 && !run.cancelled && (

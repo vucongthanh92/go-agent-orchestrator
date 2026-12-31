@@ -4,19 +4,19 @@ import styles from './Workspace.module.css'
 
 export function WorkspaceSwitcher() {
   const { user, available, scope } = useWorkspace()
-  const detail = useMatch('/projects/:projectId/tasks/:taskId')
+  const detail = useMatch('/preview/projects/:projectId/tasks/:taskId')
   const navigate = useNavigate()
   const { pathname } = useLocation()
   return (
-    <div className={styles.switcher}>
-      <span>Preview owner: {user.name}</span>
+    <header className={styles.switcher}>
+      <strong>Synthetic preview</strong>
       <label>
         Project scope
         <select
           value={detail?.params.projectId ?? scope}
           onChange={(event) =>
             navigate(
-              `${pathname === '/usage' ? '/usage' : '/tasks'}?${new URLSearchParams({ project: event.target.value })}`,
+              `${pathname === '/preview/usage' ? '/preview/usage' : '/preview/tasks'}?${new URLSearchParams({ project: event.target.value })}`,
             )
           }
         >
@@ -32,7 +32,11 @@ export function WorkspaceSwitcher() {
             )}
         </select>
       </label>
-      <span>Synthetic preview · sign-in not connected</span>
-    </div>
+      <span>Sample data only, no real actions.</span>
+      <span className={styles.owner}>
+        <span>Preview owner: {user.name}</span>
+        <span>Preview · API not connected</span>
+      </span>
+    </header>
   )
 }

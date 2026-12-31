@@ -11,13 +11,17 @@ test('navigates a responsive, offline preview without sending approval requests'
   await page.goto('/preview')
   await expect(page.getByText('Preview · API not connected')).toBeVisible()
   await page.getByRole('link', { name: 'Explore the run preview' }).click()
-  await expect(page.getByRole('heading', { name: 'Prevent duplicate event credit' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Prevent duplicate event credit' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve plan' })).toBeDisabled()
   await page.getByRole('button', { name: 'Why are actions unavailable?' }).click()
   await expect(page.getByText(/Only the Go API can validate/)).toBeVisible()
   // Reload a deep link through Go's SPA fallback, not Vite's development server.
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Prevent duplicate event credit' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Prevent duplicate event credit' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Authorize publication' })).toBeDisabled()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -37,17 +41,19 @@ test('Go preserves missing API and asset responses', async ({ request }) => {
   expect((await request.post('/learn')).status()).toBe(405)
 })
 
-test('groups management under Workspace and preserves the legacy setup bookmark', async ({
+test('groups management under Settings and preserves the legacy setup bookmark', async ({
   page,
   baseURL,
 }) => {
   await page.goto('/onboarding')
-  await expect(page).toHaveURL(new URL('/', baseURL!).href)
+  await expect(page).toHaveURL(new URL('/settings', baseURL!).href)
   await expect(page.getByRole('heading', { name: 'Workspace Management' })).toBeVisible()
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  if (await menu.isVisible()) await menu.click()
   await expect(
     page
       .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Workspace', exact: true }),
+      .getByRole('link', { name: 'Settings', exact: true }),
   ).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('link', { name: 'Workspace setup', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Sign in with GitHub', exact: true })).toBeVisible()
@@ -57,5 +63,7 @@ test('groups management under Workspace and preserves the legacy setup bookmark'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('link', { name: 'Explore the synthetic workspace preview' }).click()
   await expect(page).toHaveURL(new URL('/preview', baseURL!).href)
-  await expect(page.getByText('Synthetic preview', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('banner').getByText('Synthetic preview', { exact: true }),
+  ).toBeVisible()
 })
