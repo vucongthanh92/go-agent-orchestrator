@@ -48,6 +48,7 @@ jobs:
           verifier_image=$(docker image inspect go-agent-verifier:ci --format '{{.Id}}')
           echo "GAO_VERIFIER_TEST_IMAGE=$verifier_image" >> "$GITHUB_ENV"
           GAO_VERIFIER_TEST_IMAGE="$verifier_image" go test -race ./internal/acceptance -run '^TestDocker(BaseRegression|CandidateWorkflow)$' -count=1 -v
+          GAO_VERIFIER_TEST_IMAGE="$verifier_image" go test -race ./internal/provider/codex -run '^TestDockerOfflineCodexContract$' -count=1 -v
           GAO_VERIFIER_TEST_IMAGE="$verifier_image" go test -race ./internal/goverify -run '^TestDockerGoVerifier$' -count=1 -v
           GAO_VERIFIER_TEST_IMAGE="$verifier_image" go test -race ./internal/workflow -run '^TestLive(SandboxVerifier|RoleFlowWithIndependentSandbox)$' -count=1 -v
       - name: PostgreSQL full flow and failure cases
