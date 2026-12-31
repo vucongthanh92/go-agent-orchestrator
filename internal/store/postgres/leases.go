@@ -11,8 +11,9 @@ import (
 )
 
 type Leases struct {
-	DB           *gorm.DB
-	EnforceQuota bool
+	DB                   *gorm.DB
+	EnforceQuota         bool
+	ApplianceFixtureOnly bool
 }
 
 func (s Leases) CancellationRequested(ctx context.Context, id string, run worker.Claim) (bool, error) {
@@ -67,6 +68,26 @@ func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim
 			run, found, err = (Leases{DB: tx}).Claim(ctx, id, seconds)
 			if err != nil || !found {
 				return err
+			}
+			if s.ApplianceFixtureOnly {
+				var fixture bool
+				err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM task_intake i JOIN runs r ON r.task_id=i.task_id
+					WHERE r.id=? AND i.request_payload->>'fixture_id'='duplicate-credit-v1'
+					AND COALESCE(i.request_payload->>'runtime','')='')`, run.ID).Row().Scan(&fixture)
+				if err != nil {
+					return err
+				}
+				if !fixture {
+					finished, err := (Leases{DB: tx}).Finish(ctx, id, run, "NEEDS_HUMAN")
+					if err != nil {
+						return err
+					}
+					if !finished {
+						return worker.ErrLeaseLost
+					}
+					found = false
+					return nil
+				}
 			}
 			var scope struct {
 				ProjectID string

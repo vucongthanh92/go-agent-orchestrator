@@ -714,6 +714,26 @@ func TestGitHubOwnerOffline(t *testing.T) {
 	if err := db.Table("quota_accounts").Select("limit_units").Where("project_id=? AND user_id=?", project, current.UserID).Row().Scan(&budget); err != nil || budget != 0 {
 		t.Fatal("onboarding granted a dispatch budget")
 	}
+	budgetPath := "workspace/projects/" + project + "/dispatch-budget"
+	assertCode(perform("POST", "/v1/ui/"+budgetPath, `{"limit_units":3}`, "", "budget-no-csrf", owner), 403)
+	assertCode(mutation("workspace/projects/"+privateProject+"/dispatch-budget", `{"limit_units":3}`, "other-project-budget"), 403)
+	assertCode(mutation(budgetPath, `{"limit_units":3}`, "budget"), 200)
+	assertCode(mutation(budgetPath, `{"limit_units":3}`, "budget"), 200)
+	assertCode(mutation(budgetPath, `{"limit_units":5}`, "budget"), 409)
+	usage, err := (postgres.Team{DB: db}).Usage(t.Context(), project, current.UserID)
+	if err != nil || usage.LimitUnits != 3 {
+		t.Fatal("owner budget not persisted", usage, err)
+	}
+	reservation, err := (postgres.Team{DB: db}).Reserve(t.Context(), project, current.UserID, "budget-fixture", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation(budgetPath, `{"limit_units":1}`, "budget-below-reserved"), 409)
+	if err := (postgres.Team{DB: db}).Settle(t.Context(), project, current.UserID, reservation.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertCode(mutation(budgetPath, `{"limit_units":0}`, "budget-clear"), 200)
+
 	syncPath := "workspace/projects/" + project + "/task-sources/github/sync"
 	assertCode(perform("POST", "/v1/ui/"+syncPath, `{"run":true}`, "", "", owner), 403)
 	assertCode(mutation(privateSourcesPath+"/github/sync", `{"run":true}`, ""), 403)
