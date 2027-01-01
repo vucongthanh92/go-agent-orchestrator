@@ -382,3 +382,32 @@ Use pinned release documentation and actual probes rather than assuming latest C
 
 **Definition of success:** one reusable runtime contract, one authoritative sandbox lifecycle, multiple independently verified provider profiles, and evidence-backed human-controlled runs. A provider's internal sandbox implementation may differ; the required security and workflow guarantees do not.
 
+
+## R3 evidence: Claude ACP handshake (#129)
+
+The pinned `@agentclientprotocol/claude-agent-acp@0.120.1` bridge completed
+`initialize` with ACP v1 on Docker ARM64 and exited with code 0 on stdin EOF.
+The probe uses a read-only root, a fresh scratch HOME, an explicit empty
+client capability set, and `--network none`. It does not start a session,
+authenticate, send a prompt, or expose a tool callback.
+
+The bridge declared session resume, MCP and several other capabilities. It
+returned no authentication method IDs in this initialization response.
+These observations establish the handshake and bridge shutdown only. They
+leave the effective tool catalog, native session stop/recovery, auth
+compatibility, and Developer isolation unverified.
+
+```sh
+fixture_dir="$(mktemp -d)"
+chmod 755 "$fixture_dir"
+npm install --prefix "$fixture_dir" --ignore-scripts --save-exact \\
+  @agentclientprotocol/claude-agent-acp@0.120.1
+GAO_CLAUDE_ACP_FIXTURE_DIR="$fixture_dir" \\
+GAO_CLAUDE_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \\
+  sh scripts/probe-claude-acp.sh
+```
+
+Observed Node image ID
+`sha256:219fc9da91e7f29a9f32290ff598cdf8886fd68f421ff515c8f93434da39a271`.
+Package preparation can reach the public npm registry. The actual probe
+runs without networking or credentials. Appliance remains handoff-only.
