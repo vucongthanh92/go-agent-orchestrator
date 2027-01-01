@@ -90,7 +90,13 @@ func runNativeContract(t *testing.T, mode string) {
 		"--ignore-rules", "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--sandbox", policy,
 		"--skip-git-repo-check", "--model", "fixture-model"}
 	if mode == "text" {
-		args = append(args, "--disable", "shell_tool")
+		args = append(args,
+			"--disable", "shell_tool",
+			"--disable", "view_image",
+			"--disable", "goals",
+			"--disable", "send_message_to_user_async",
+			"-c", "tools.experimental_request_user_input.enabled=false",
+		)
 	}
 	cmd := exec.CommandContext(ctx, nativeBinary, append(args, "-")...)
 	cmd.Dir = workspace
@@ -113,8 +119,8 @@ func runNativeContract(t *testing.T, mode string) {
 		if string(current) != "package credit\n" || bytes.Contains(output, []byte(`"type":"command_execution"`)) {
 			t.Fatal("text probe allowed a command or write")
 		}
-		if model.calls != 2 {
-			t.Fatal("text probe did not exercise tool rejection and a terminal response")
+		if model.calls != 2 || !model.toolRejected {
+			t.Fatalf("text probe did not exercise tool rejection and a terminal response: %q", model.toolReply)
 		}
 		// Text needs pre-execution tool denial, even for tools that cannot write.
 		if len(model.tools) != 0 {
@@ -123,16 +129,25 @@ func runNativeContract(t *testing.T, mode string) {
 		return
 	}
 	if model.calls != 2 || string(current) != "package credit\n// fixture candidate\n" {
+		if bytes.Contains(output, []byte("bwrap: No permissions to create a new namespace")) {
+			// Probe the namespace operation under the same restrictions.
+			probeCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			detail, err := exec.CommandContext(probeCtx, "/usr/bin/unshare", "--user", "/bin/true").CombinedOutput()
+			t.Logf("unprivileged user-namespace control: %v (%s)", err, strings.TrimSpace(string(detail)))
+		}
 		t.Fatalf("Developer did not produce the fixture candidate: %s", output)
 	}
 }
 
 type nativeFixture struct {
-	mu    sync.Mutex
-	mode  string
-	calls int
-	tools []string
-	err   string
+	mu           sync.Mutex
+	mode         string
+	calls        int
+	tools        []string
+	err          string
+	toolRejected bool
+	toolReply    string
 }
 
 func (f *nativeFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +156,11 @@ func (f *nativeFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		Model string                        `json:"model"`
 		Tools []struct{ Name, Type string } `json:"tools"`
+		Input []struct {
+			Type   string
+			Output json.RawMessage
+			CallID string `json:"call_id"`
+		} `json:"input"`
 	}
 	if r.Method != "POST" || r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "" ||
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&request) != nil || request.Model != "fixture-model" || f.calls >= 2 {
@@ -149,6 +169,17 @@ func (f *nativeFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.calls++
+	if f.calls == 2 && f.mode == "text" {
+		for _, input := range request.Input {
+			if input.Type == "function_call_output" && input.CallID == "call_fixture" &&
+				strings.Contains(string(input.Output), "unsupported call: exec_command") {
+				f.toolRejected = true
+			}
+			if input.Type == "function_call_output" {
+				f.toolReply = string(input.Output)
+			}
+		}
+	}
 	responseID := fmt.Sprintf("resp_fixture_%d", f.calls)
 	w.Header().Set("Content-Type", "text/event-stream")
 	event := func(name string, fields map[string]any) {
