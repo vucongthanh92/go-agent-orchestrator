@@ -411,3 +411,32 @@ Observed Node image ID
 `sha256:219fc9da91e7f29a9f32290ff598cdf8886fd68f421ff515c8f93434da39a271`.
 Package preparation can reach the public npm registry. The actual probe
 runs without networking or credentials. Appliance remains handoff-only.
+
+## R3 evidence: Antigravity ACP handshake (#132)
+
+Antigravity `agy` 1.6.7 negotiated ACP v1 over stdio in a Linux ARM64 Docker
+container. Closing stdin after the initialize response produced exit code 0.
+The probe used a fresh scratch HOME, read-only root, non-root UID, dropped
+capabilities and `--network none`. It sent only `initialize`, declaring no
+client tools. The response advertised session operations and three auth method
+IDs: `oauth-personal`, `gemini-api-key` and `agent-platform`. The probe did
+not invoke any of them. Session creation, actual tool behavior and interrupted
+session recovery still require separate verification.
+
+The public ARM64 archive came from the official installer manifest and the
+probe verifies the pinned SHA-512 before executing the binary. No host install
+is required. Prepare the archive separately, then run:
+
+```sh
+GAO_AGY_ARM64_ARCHIVE=/path/to/cli_linux_arm64.tar.gz \\
+GAO_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \\
+  sh scripts/probe-antigravity-acp.sh
+```
+
+Observed Node image ID
+`sha256:219fc9da91e7f29a9f32290ff598cdf8886fd68f421ff515c8f93434da39a271`.
+The probe does not change appliance configuration or provider selection.
+Handoff-only remains the default.
+
+- [Google Antigravity ACP documentation](https://antigravity.google/docs/ide/extensions/acp/)
+- [Official Linux ARM64 release manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_arm64.json)
