@@ -109,12 +109,14 @@ test('fits every screen without horizontal page scrolling', async ({ page }, tes
   }
 })
 
-test('collapses the navigation and keeps the quarantined run blocked', async ({ page }) => {
+test('collapses the navigation and keeps the quarantined run blocked', async ({
+  page,
+}, testInfo) => {
   await mockApi(page)
   await page.goto('/')
   const menu = page.getByRole('button', { name: 'Menu', exact: true })
-  const isMobile = await menu.isVisible()
-  if (isMobile) {
+  if (testInfo.project.name === 'mobile') {
+    await expect(menu).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeHidden()
     await menu.click()
   } else {
