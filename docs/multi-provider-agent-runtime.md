@@ -385,6 +385,39 @@ Use pinned release documentation and actual probes rather than assuming latest C
 **Definition of success:** one reusable runtime contract, one authoritative sandbox lifecycle, multiple independently verified provider profiles, and evidence-backed human-controlled runs. A provider's internal sandbox implementation may differ; the required security and workflow guarantees do not.
 
 
+## R2 evidence: Codex App Server (#120)
+
+Run on 2027-01-01 with Docker Engine 29.10.2 (Docker Desktop, Linux ARM64), Codex 0.180.0 and
+the unchanged container policy: no network, read-only root, UID 10001, no
+capabilities, `no-new-privileges` and the default seccomp profile. The model is
+synthetic. No account or credential was used.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| C01 | PASS | Unpinned image, missing version, unproven capability and wrong role stop before launch. The bridge checks the Codex version. |
+| C02 | PASS | Two attempts have different sessions and containers. |
+| C03 | PASS | Empty tool catalog, injected shell call refused, no tool event. Checked through App Server and `codex exec`. |
+| C04 | PASS | One reported edit with the exact bytes. Developer catalog is `exec_command` and `write_stdin`. |
+| C05 | PASS | Extra file, changed `go.mod` and a symbolic link are rejected. `/base` cannot be written. |
+| C06 | PASS | An agent tool call cannot reach the network, Docker socket, host paths, credentials or the read-only root. |
+| C07 | PASS, one case NOT_RUN | A tool that forges or floods bridge output fails the attempt; a provider error is classified. Truncated output is covered by the fake harness only. |
+| C08 | PASS | Cancel during a model request and a deadline with a detached child both end with the container removed. |
+| C09 | NOT_RUN natively | Needs a lost Docker response. Covered by the sandbox manager and fake harness tests. |
+| C10 | PASS | Duplicate submission is refused. After a manager crash the orphan is removed and not replayed. |
+| C11 | PASS for dispatch units | Budget denial and single settlement in `TestApplianceBudgetDispatch`. Synthetic token usage is reported but not stored. |
+| C12 | PASS | `TestOwnerRunRecovery`. |
+| C13 | PASS | Frozen test fails on base and passes on the candidate for several files and after one repair. A wrong fix is rejected. |
+| C14 | PASS | Default fixture dispatch is unchanged and the appliance stays handoff-only. |
+
+Starting App Server with the CLI probe's Text switches still offered
+`multi_agent_v1` and `list_agent_models`. The adapter sets
+`agents.enabled = false` for every role and also disables memories, hooks,
+plugins and apps.
+
+Not covered: live models and accounts, credential isolation, a real repository
+and the installed appliance. The CLI Developer control still fails at
+Bubblewrap, and the rule that denies the namespace is unknown.
+
 ## R3 evidence: Claude ACP handshake (#129)
 
 The pinned `@agentclientprotocol/claude-agent-acp@0.120.1` bridge completed

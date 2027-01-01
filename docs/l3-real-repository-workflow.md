@@ -573,36 +573,29 @@ The script runs both probes by default. Set `GAO_CODEX_PROBE_CASE=text` or
 - [Pinned Codex source](https://github.com/openai/codex/tree/rust-v0.180.0)
 - [Docker default seccomp policy](https://docs.docker.com/engine/security/seccomp/)
 
-### Codex App Server offline probe (#120)
+### Codex App Server adapter (#120)
 
-On Docker Desktop ARM64, the pinned Codex CLI 0.180.0 App Server accepted a
-per-turn `externalSandbox` policy with restricted network access. The same
-unprivileged, network-disabled container and loopback Responses fixture were
-used. The thread starts read-only. The explicit turn override is exercised
-through App Server stdio, and the probe checks the matching terminal event,
-process exit, two fixture requests, and the exact scoped edit to `credit.go`.
+Codex 0.180.0 App Server accepts a per-turn `externalSandbox` policy, so it does
+not start Bubblewrap. The Docker container stays the only sandbox and its
+settings are unchanged. `agent-bridge` runs inside the image, drives one turn
+over stdio and emits the shared events from
+[ADR 0001](adr/0001-agent-runtime-contract.md). The offline image also contains
+`codex-offline-fixture`, a synthetic Responses server on loopback.
 
 ```sh
-GAO_CODEX_PROBE_CASE=app-server \
+GAO_CODEX_PROBE_CASE=managed \
 CODEX_ARM64_ARCHIVE=/path/to/codex-npm-linux-arm64-0.180.0.tgz \
 GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
   sh scripts/test-codex-native.sh
 ```
 
-Set `GAO_CODEX_PROBE_CASE=managed` with the same inputs to build a disposable
-local ARM64 probe image and run through RunnerManager. The independent
-network-disabled verifier checks the same frozen regression against the
-unchanged base and the exact candidate. The fixture deliberately writes an
-extra file to private staging and verifies that the scope gate rejects the
-snapshot. The cancellation case verifies container removal and withholds
-files. The restart case kills the manager process during an in-flight
-synthetic request, observes the orphan running, and verifies that a fresh
-manager reconciles it without replaying its job identity.
+This builds a disposable image and runs the shared conformance suite, a restart
+test and the candidate workflow: base proof, native edits to several files,
+independent verification, one repair and review. Results are in the
+[runtime plan](multi-provider-agent-runtime.md#r2-evidence-codex-app-server-120).
 
-The existing CLI Developer control still exercises Bubblewrap. The managed
-probe uses synthetic data and a fixture-only scope gate. Appliance dispatch,
-live credential and egress verification remain separate. The appliance stays
-handoff-only by default.
+The `developer` case is the CLI control. It still fails at Bubblewrap and must
+not be skipped or reported as fixed.
 
 ## Offline App Server appliance integration (#126)
 
@@ -631,8 +624,9 @@ implementation slice. The implementation slice reserves one unit before
 starting App Server and includes a separate verifier job. Both submissions
 have their own durable identity. The run remains bound to the policy,
 approval digests and pinned Developer/verifier images. App Server receives
-only the fixture inputs; it uses the image's synthetic loopback harness, not
-an account or general repository runtime. Frozen tests run in the independent
+only the fixture inputs and the image's synthetic model, not an account or a
+general repository. The worker checks the scope of the change; it no longer
+compares it with a known answer. Frozen tests run in the independent
 verifier. Verified fixture results return to human review without publish
 eligibility. On restart an ambiguous job is never replayed. Confirmation
 from the durable journal leaves the reservation held until owner recovery.
@@ -640,7 +634,8 @@ from the durable journal leaves the reservation held until owner recovery.
 Set the pinned image variable while running `TEST_CASE=appliance-dispatch`
 against a disposable PostgreSQL schema to exercise real ARM64 App Server
 dispatch, budget denial, cancellation and restart reconciliation. The
-standalone managed probe retains the in-flight crash control.
+`managed` case covers a crash during a model request. Images built before the
+adapter contain no bridge; rebuild them with `appliance-image`.
 
 ## Owner decisions
 
