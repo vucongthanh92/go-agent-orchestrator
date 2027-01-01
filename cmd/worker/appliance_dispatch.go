@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/codex"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/store/postgres"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/worker"
@@ -32,6 +33,18 @@ func runApplianceDispatch(ctx context.Context, id, root, image string, once bool
 	pipeline := postgres.ApplianceDispatch{DB: db, WorkerID: id, Image: image, Verifier: func(ctx context.Context, jobID, source string) (workflow.LiveCheck, error) {
 		return (workflow.SandboxVerifier{Manager: manager, JobID: jobID}).Check(ctx, "candidate", source)
 	}}
+	if developerImage := os.Getenv("GAO_APPLIANCE_CODEX_OFFLINE_IMAGE"); developerImage != "" {
+		developer, err := applianceManager(root, developerImage, sandbox.Limits{CPUs: 2, MemoryBytes: 1 << 30, WorkspaceBytes: 256 << 20, PIDs: 128, Timeout: 45 * time.Second})
+		if err != nil {
+			return err
+		}
+		leases.ApplianceCodexOnly = true
+		w.Store = leases
+		pipeline.DeveloperImage = developerImage
+		pipeline.Developer = func(ctx context.Context, jobID string) (string, error) {
+			return codex.RunOfflineApplianceDeveloper(ctx, developer, jobID)
+		}
+	}
 	for {
 		if _, err := leases.QuarantineExpired(ctx); err != nil {
 			return err

@@ -21,7 +21,7 @@ func validateSettings(raw json.RawMessage, system bool) ([]byte, error) {
 			seen := map[string]bool{}
 			for _, item := range profiles {
 				id, ok := item.(string)
-				if !ok || (id != "fixture" && id != "codex-primary" && id != "gemini-assistant") || seen[id] {
+				if !ok || (id != "fixture" && id != "codex-primary" && id != "gemini-assistant" && id != "codex-app-server-offline") || seen[id] {
 					return nil, errors.New("unknown or repeated profile")
 				}
 				seen[id] = true

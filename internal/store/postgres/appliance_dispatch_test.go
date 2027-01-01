@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/codex"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/worker"
@@ -99,7 +100,31 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 		return workflow.LiveCheck{Stopped: true, Regression: source == workflow.FixtureBaseSource(), Passed: source != workflow.FixtureBaseSource()}, nil
 	}
 	dispatch := ApplianceDispatch{DB: db, WorkerID: workerID, Image: image, Verifier: verifier}
-	leases := Leases{DB: db, EnforceQuota: true, ApplianceFixtureOnly: true}
+	var developerManager *sandbox.Manager
+	var developerCalls int
+	if developerImage := os.Getenv("GAO_APPLIANCE_CODEX_OFFLINE_IMAGE"); developerImage != "" {
+		binary, err := exec.LookPath("docker")
+		must(err)
+		developerManager, err = sandbox.New(filepath.Join(t.TempDir(), "developer"), binary, developerImage, sandbox.Limits{CPUs: 2, MemoryBytes: 1 << 30, WorkspaceBytes: 256 << 20, PIDs: 128, Timeout: 45 * time.Second})
+		must(err)
+		var revision int64
+		must(db.Raw("SELECT max(revision) FROM policy_versions WHERE project_id=?", project).Row().Scan(&revision))
+		_, err = (Team{DB: db}).SetPolicy(ctx, project, owner, revision, []byte(`{"enabled_profiles":["fixture","codex-app-server-offline"]}`))
+		must(err)
+		dispatch.DeveloperImage = developerImage
+		dispatch.Developer = func(ctx context.Context, job string) (string, error) {
+			developerCalls++
+			usage, err := team.Usage(ctx, project, owner)
+			must(err)
+			var started int64
+			must(db.Table("steps").Where("operation_key=? AND role='developer' AND status='STARTED'", job).Count(&started).Error)
+			if usage.ReservedUnits != 1 || started != 1 {
+				t.Fatal("Developer started without durable intent and budget", usage, started)
+			}
+			return codex.RunOfflineApplianceDeveloper(ctx, developerManager, job)
+		}
+	}
+	leases := Leases{DB: db, EnforceQuota: true, ApplianceFixtureOnly: true, ApplianceCodexOnly: developerManager != nil}
 	w := worker.Worker{Store: leases, ID: workerID, LeaseSeconds: 30, Heartbeat: 10 * time.Second}
 	step := func(expected bool) {
 		t.Helper()
@@ -119,6 +144,20 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 	must(err)
 	if usageBefore.UsedUnits != 0 || usageBefore.ReservedUnits != 0 {
 		t.Fatal("unsupported handoff charged budget", usageBefore)
+	}
+
+	if developerManager != nil {
+		mismatch := leases
+		mismatch.ApplianceCodexOnly = false
+		w.Store = mismatch
+		id := create("profile-mismatch")
+		step(false)
+		w.Store = leases
+		usage, err := team.Usage(ctx, project, owner)
+		must(err)
+		if state(id).State != "NEEDS_HUMAN" || usage.ReservedUnits != 0 || usage.UsedUnits != 0 {
+			t.Fatal("profile mismatch did not hand off without charging", usage)
+		}
 	}
 
 	denied := create("denied")
@@ -147,29 +186,94 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 		t.Fatal("exhausted budget allowed dispatch")
 	}
 
-	setBudget(5)
+	if developerManager != nil && developerCalls != 1 {
+		t.Fatalf("budget denial dispatched Developer: %d", developerCalls)
+	}
+	if developerManager != nil {
+		setBudget(7)
+		cancelled := create("cancel-app-server")
+		step(true)
+		approve(cancelled, "plan")
+		step(true)
+		approve(cancelled, "tests")
+		original := dispatch.Developer
+		dispatch.Developer = func(runCtx context.Context, job string) (string, error) {
+			var output strings.Builder
+			requested := false
+			result, err := developerManager.Run(runCtx, sandbox.Job{ID: job, Files: workflow.LiveDeveloperBaseFiles(), Argv: []string{
+				"/usr/bin/env", "GAO_CODEX_NATIVE_PROBE=1", "GAO_APP_SERVER_SCENARIO=hold",
+				"/opt/gao-probe/native.test", "-test.run", "^TestNativeCodexARM64$/^app-server$", "-test.v",
+			}, OnOutput: func(data []byte) {
+				output.Write(data)
+				if !requested && strings.Contains(output.String(), "GAO_APP_SERVER_IN_FLIGHT") {
+					requested = true
+					_, err := tasks.CancelRun(ctx, project, owner, cancelled)
+					must(err)
+				}
+			}})
+			if !requested || !result.Stopped || result.Quarantined || result.Files != nil || !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancel without confirmed sandbox stop: %v %s", err, result.Stdout)
+			}
+			return "", err
+		}
+		w.Heartbeat = 200 * time.Millisecond
+		step(true)
+		w.Heartbeat = 10 * time.Second
+		dispatch.Developer = original
+		if state(cancelled).State != "CANCELLED" {
+			t.Fatal("cancelled App Server did not settle")
+		}
+		var stopped int64
+		must(db.Table("steps").Where("run_id=? AND stage='appliance_codex' AND status='STOPPED'", cancelled).Count(&stopped).Error)
+		if stopped != 1 {
+			t.Fatal("cancelled Developer stop record missing")
+		}
+	}
+	usedBeforeCrash := int64(3)
+	expectedChecks := 2
+	if developerManager != nil {
+		usedBeforeCrash += 3
+		expectedChecks++
+	}
+	crashUnits := int64(2)
+	if developerManager != nil {
+		crashUnits = 3
+	}
+	setBudget(usedBeforeCrash + crashUnits)
 	interrupted := create("interrupted")
 	step(true)
 	approve(interrupted, "plan")
+	stage, job, base := "appliance_base", "appliance-base-"+interrupted, true
+	if developerManager != nil {
+		step(true)
+		expectedChecks++
+		approve(interrupted, "tests")
+		stage, job, base = "appliance_codex", "appliance-codex-"+interrupted, false
+	}
 	claim, found, err := leases.Claim(ctx, workerID, 30)
 	must(err)
 	if !found || claim.ID != interrupted {
 		t.Fatal("expected interrupted base claim")
 	}
-	job := "appliance-base-" + interrupted
-	ok, err := dispatch.reserveSubmission(ctx, claim, "appliance_base", job, true)
+	ok, err := dispatch.reserveSubmission(ctx, claim, stage, job, base)
 	must(err)
 	if !ok {
 		t.Fatal("fixture could not persist submission intent")
 	}
-	if _, err := dispatch.reserveSubmission(ctx, claim, "appliance_base", job, true); !errors.Is(err, worker.ErrTerminationUnconfirmed) {
+	if _, err := dispatch.reserveSubmission(ctx, claim, stage, job, base); !errors.Is(err, worker.ErrTerminationUnconfirmed) {
 		t.Fatal("submission intent replay accepted", err)
+	}
+	if developerManager != nil {
+		// Model the crash after RunnerManager recorded stop but before the worker
+		// completed its durable Developer step.
+		_, err := codex.RunOfflineApplianceDeveloper(ctx, developerManager, job)
+		must(err)
 	}
 	must(db.Exec("UPDATE runs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", interrupted).Error)
 	restartedDB, closeRestarted, err := Open(ctx, dsn)
 	must(err)
 	defer closeRestarted()
-	restarted := Leases{DB: restartedDB, EnforceQuota: true, ApplianceFixtureOnly: true}
+	restarted := Leases{DB: restartedDB, EnforceQuota: true, ApplianceFixtureOnly: true, ApplianceCodexOnly: developerManager != nil}
 	n, err := restarted.QuarantineExpired(ctx)
 	must(err)
 	if n != 1 {
@@ -177,12 +281,26 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 	}
 	w.Store = restarted
 	step(false)
-	if r := state(interrupted); r.State != "NEEDS_HUMAN" || value(r.StopReason) != "TERMINATION_UNCONFIRMED" || calls != 2 {
+	if r := state(interrupted); r.State != "NEEDS_HUMAN" || value(r.StopReason) != "TERMINATION_UNCONFIRMED" || calls != expectedChecks {
 		t.Fatalf("crash replayed or stop treated as confirmed %+v calls=%d", r, calls)
 	}
 	usage, err = team.Usage(ctx, project, owner)
 	must(err)
-	if usage.UsedUnits != 4 || usage.ReservedUnits != 1 {
+	if usage.UsedUnits != usedBeforeCrash+crashUnits-1 || usage.ReservedUnits != 1 {
 		t.Fatal("ambiguous attempt released or charged twice", usage)
+	}
+	if developerManager != nil {
+		must(restarted.ConfirmApplianceStops(ctx, workerID, func(ctx context.Context, id string) bool {
+			result, err := developerManager.Reconcile(ctx, id)
+			return err == nil && result.Stopped && !result.Quarantined
+		}))
+		if state(interrupted).RecoveryStopConfirmedAt == nil {
+			t.Fatal("restarted worker did not match the original App Server stop proof")
+		}
+		usage, err = team.Usage(ctx, project, owner)
+		must(err)
+		if usage.ReservedUnits != 1 {
+			t.Fatal("stop proof released the reservation before owner recovery", usage)
+		}
 	}
 }

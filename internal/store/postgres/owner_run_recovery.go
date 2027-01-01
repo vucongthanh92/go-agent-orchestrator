@@ -161,7 +161,8 @@ func (s Leases) ConfirmApplianceStops(ctx context.Context, workerID string, stop
 	    WHERE r.state='NEEDS_HUMAN' AND r.stop_reason='TERMINATION_UNCONFIRMED'
 	        AND r.worker_id=? AND r.recovery_stop_confirmed_at IS NULL
 	        AND ((st.stage='appliance_base' AND st.operation_key='appliance-base-'||r.id::text)
-	          OR (st.stage='appliance_dispatch' AND st.operation_key='appliance-'||r.id::text))
+	          OR (st.stage='appliance_dispatch' AND st.operation_key='appliance-'||r.id::text)
+	          OR (st.stage='appliance_codex' AND st.operation_key='appliance-codex-'||r.id::text))
 	        AND EXISTS(SELECT 1 FROM quota_reservations q WHERE q.operation_key='dispatch/'||r.id::text||'/'||(r.fence_token-1)::text AND q.settled_at IS NULL)`, workerID).Scan(&jobs).Error
 	if err != nil {
 		return err

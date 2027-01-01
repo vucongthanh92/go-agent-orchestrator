@@ -8,9 +8,9 @@ case "${GAO_CODEX_PROBE_CASE:-all}" in
   all) probe_pattern='^TestNativeCodexARM64$/^(text|developer)$' ;;
   text) probe_pattern='^TestNativeCodexARM64$/^text$' ;;
   developer) probe_pattern='^TestNativeCodexARM64$/^developer$' ;;
-  managed) probe_pattern= ;;
+  managed|appliance-image) probe_pattern= ;;
   app-server) probe_pattern='^TestNativeCodexARM64$/^app-server$' ;;
-  *) echo "GAO_CODEX_PROBE_CASE must be all, text, developer, app-server or managed" >&2; exit 2 ;;
+  *) echo "GAO_CODEX_PROBE_CASE must be all, text, developer, app-server, managed or appliance-image" >&2; exit 2 ;;
 esac
 case "$GAO_VERIFIER_TEST_IMAGE" in sha256:*) ;; *) exit 2 ;; esac
 expected=c023b0091a4ecbd300f3dccdda38c65b325149569afd3b23878a151ee6372c12
@@ -22,7 +22,7 @@ trap 'rm -rf "$scratch"' EXIT
 chmod 755 "$scratch"
 tar -xzf "$CODEX_ARM64_ARCHIVE" -C "$scratch"
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go test -c -o "$scratch/native.test" ./internal/provider/codex
-if [ "${GAO_CODEX_PROBE_CASE:-all}" = managed ]; then
+if [ -z "$probe_pattern" ]; then
   base_tag="gao-local-probe-base:$$"
   probe_tag="gao-local-app-server-probe:$$"
   trap 'docker image rm "$probe_tag" "$base_tag" >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
@@ -35,6 +35,11 @@ COPY native /opt/gao-probe/native
 COPY native.test /opt/gao-probe/native.test
 DOCKERFILE
   docker build --pull=false --network none --platform linux/arm64 --tag "$probe_tag" "$scratch"
+  if [ "$GAO_CODEX_PROBE_CASE" = appliance-image ]; then
+    docker tag "$probe_tag" go-agent-codex-offline:0.180.0
+    docker image inspect --format '{{.Id}}' go-agent-codex-offline:0.180.0
+    exit
+  fi
   GAO_MANAGED_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' "$probe_tag")" \
     go test -race ./internal/provider/codex -run '^TestManagedAppServer$' -count=1 -v
   exit

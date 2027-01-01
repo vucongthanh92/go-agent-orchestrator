@@ -14,6 +14,7 @@ type Leases struct {
 	DB                   *gorm.DB
 	EnforceQuota         bool
 	ApplianceFixtureOnly bool
+	ApplianceCodexOnly   bool
 }
 
 func (s Leases) CancellationRequested(ctx context.Context, id string, run worker.Claim) (bool, error) {
@@ -72,8 +73,9 @@ func (s Leases) Claim(ctx context.Context, id string, seconds int) (worker.Claim
 			if s.ApplianceFixtureOnly {
 				var fixture bool
 				err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM task_intake i JOIN runs r ON r.task_id=i.task_id
-					WHERE r.id=? AND COALESCE(r.recovery_intake,i.request_payload)->>'fixture_id'='duplicate-credit-v1'
-					AND COALESCE(COALESCE(r.recovery_intake,i.request_payload)->>'runtime','')='')`, run.ID).Row().Scan(&fixture)
+					JOIN policy_versions p ON p.id=r.policy_version_id
+					WHERE r.id=? AND COALESCE(jsonb_exists(p.config_json->'enabled_profiles','codex-app-server-offline'),false)=? AND COALESCE(r.recovery_intake,i.request_payload)->>'fixture_id'='duplicate-credit-v1'
+					AND COALESCE(COALESCE(r.recovery_intake,i.request_payload)->>'runtime','')='')`, run.ID, s.ApplianceCodexOnly).Row().Scan(&fixture)
 				if err != nil {
 					return err
 				}
