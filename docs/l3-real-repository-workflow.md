@@ -637,6 +637,30 @@ dispatch, budget denial, cancellation and restart reconciliation. The
 `managed` case covers a crash during a model request. Images built before the
 adapter contain no bridge; rebuild them with `appliance-image`.
 
+## Slice 9c: offline direct API Developer (#122)
+
+The PoC uses the existing acceptance service with a Developer adapter that
+sends a tool-free JSON Schema request to a loopback Responses API fixture.
+The channel binds the run, Developer role, profile and model, caps requests
+and bytes, and refuses to reopen a run role after restart. The prompt includes
+the pinned base, plan and current input digests, plus approved editable files.
+Frozen tests stay with the verifier. The model proposes replacements as data.
+Go enforces the approved paths and builds the candidate. The independent
+Docker ARM64 verifier runs the frozen regression on base and candidate.
+
+The suite covers successful two-file changes, frozen and out-of-scope edits,
+unexpected tool calls, stale approval, wrong run binding, zero call allowance,
+and a timeout after submission. Timeout retains the unconfirmed-stop signal
+and the durable channel reservation. The PoC uses the channel call allowance;
+it does not integrate account billing or appliance budget accounting. Native
+dispatch and the default handoff-only appliance are unaffected. The endpoint
+is a local fixture and needs no live model or credentials.
+
+```sh
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+  go test -race ./internal/acceptance -run '^TestDockerDirectAPIDeveloper$' -count=1 -v
+```
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |

@@ -26,6 +26,7 @@ import (
 )
 
 const fixturePath = "/contract/v1/generate"
+const responsesPath = "/v1/responses"
 
 var (
 	ErrBinding  = errors.New("invalid or mismatched model channel binding")
@@ -58,6 +59,7 @@ type Channel struct {
 	cfg      OfflineConfig
 	key      string
 	endpoint string
+	route    string
 	client   *http.Client
 	expires  time.Time
 	mu       sync.Mutex
@@ -83,6 +85,18 @@ func validRole(role agent.Role) bool {
 // A failed or interrupted process never silently reopens the role with a new
 // model or resets its request allowance. A new approved run has a new identity.
 func OpenOffline(cfg OfflineConfig) (*Channel, error) {
+	return openOffline(cfg, fixturePath)
+}
+
+// OpenResponsesOffline uses the Responses wire format against a fixture only.
+func OpenResponsesOffline(cfg OfflineConfig) (*Channel, error) {
+	if cfg.Binding.Role != agent.Developer {
+		return nil, ErrBinding
+	}
+	return openOffline(cfg, responsesPath)
+}
+
+func openOffline(cfg OfflineConfig, route string) (*Channel, error) {
 	b := cfg.Binding
 	if !cli.Identifier(b.RunID) || !cli.Identifier(b.ProfileID) || !cli.Identifier(b.Model.ID) ||
 		b.Model.ProviderID != "openai" || b.Model.Variant != "" || !validRole(b.Role) ||
@@ -118,7 +132,7 @@ func OpenOffline(cfg OfflineConfig) (*Channel, error) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", addr.String())
 		},
 	}
-	return &Channel{cfg: cfg, key: id, endpoint: cfg.Origin + fixturePath, expires: time.Now().Add(lim.Duration),
+	return &Channel{cfg: cfg, key: id, endpoint: cfg.Origin + route, route: route, expires: time.Now().Add(lim.Duration),
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
@@ -155,6 +169,22 @@ func (c *Channel) Pause() {
 // destination, headers and selected model. An ambiguous exchange seals the
 // channel and is reported as unconfirmed instead of being retried.
 func (c *Channel) Exchange(ctx context.Context, b Binding, input string) (Reply, error) {
+	if c.route != fixturePath {
+		return Reply{}, ErrBinding
+	}
+	return c.exchange(ctx, b, input, func(operation string) ([]byte, error) {
+		return json.Marshal(struct {
+			RunID     string     `json:"run_id"`
+			Role      agent.Role `json:"role"`
+			ProfileID string     `json:"profile_id"`
+			Model     string     `json:"model"`
+			Input     string     `json:"input"`
+			Operation string     `json:"operation_id"`
+		}{b.RunID, b.Role, b.ProfileID, b.Model.ID, input, operation})
+	})
+}
+
+func (c *Channel) exchange(ctx context.Context, b Binding, input string, encode func(string) ([]byte, error)) (Reply, error) {
 	if b != c.cfg.Binding {
 		return Reply{}, ErrBinding
 	}
@@ -178,14 +208,11 @@ func (c *Channel) Exchange(ctx context.Context, b Binding, input string) (Reply,
 	defer cancel()
 	c.calls++
 	operation := c.key[:32] + "-" + strconv.Itoa(c.calls)
-	data, _ := json.Marshal(struct {
-		RunID     string     `json:"run_id"`
-		Role      agent.Role `json:"role"`
-		ProfileID string     `json:"profile_id"`
-		Model     string     `json:"model"`
-		Input     string     `json:"input"`
-		Operation string     `json:"operation_id"`
-	}{b.RunID, b.Role, b.ProfileID, b.Model.ID, input, operation})
+	data, err := encode(operation)
+	if err != nil {
+		c.calls--
+		return Reply{}, ErrBinding
+	}
 	if len(data) > c.cfg.Limits.RequestBytes {
 		c.calls--
 		return Reply{}, ErrLimit
@@ -214,6 +241,9 @@ func (c *Channel) Exchange(ctx context.Context, b Binding, input string) (Reply,
 	}
 	if len(body) == 0 || bytes.Contains(body, []byte(c.cfg.FixtureToken)) {
 		c.sealed = true
+		if c.route == responsesPath {
+			return Reply{}, errors.Join(agent.ErrStopUnconfirmed, ErrResponse)
+		}
 		return Reply{}, ErrResponse
 	}
 	return Reply{Body: body, OperationID: operation}, nil
