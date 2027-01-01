@@ -46,11 +46,12 @@ func TestNativeCodexARM64(t *testing.T) {
 			t.Fatalf("unexpected active interface: %s", iface.Name())
 		}
 	}
-	version, err := exec.Command(nativeBinary, "--version").Output()
+	version, err := exec.Command(probeBinary(), "--version").Output()
 	if err != nil || strings.TrimSpace(string(version)) != "codex-cli 0.180.0" {
 		t.Fatalf("wrong executable version: %q %v", version, err)
 	}
 
+	t.Run("app-server", runAppServerContract)
 	for _, mode := range []string{"text", "developer"} {
 		t.Run(mode, func(t *testing.T) {
 			runNativeContract(t, mode)
@@ -143,6 +144,7 @@ func runNativeContract(t *testing.T, mode string) {
 type nativeFixture struct {
 	mu           sync.Mutex
 	mode         string
+	command      string
 	calls        int
 	tools        []string
 	err          string
@@ -169,7 +171,7 @@ func (f *nativeFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.calls++
-	if f.calls == 2 && f.mode == "text" {
+	if f.calls == 2 {
 		for _, input := range request.Input {
 			if input.Type == "function_call_output" && input.CallID == "call_fixture" &&
 				strings.Contains(string(input.Output), "unsupported call: exec_command") {
@@ -191,7 +193,10 @@ func (f *nativeFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var item map[string]any
 	if f.calls == 1 {
 		name := "exec_command"
-		command := "printf 'package credit\\n// fixture candidate\\n' > credit.go"
+		command := f.command
+		if command == "" {
+			command = "printf 'package credit\\n// fixture candidate\\n' > credit.go"
+		}
 		for _, tool := range request.Tools {
 			toolName := tool.Name
 			if toolName == "" {
