@@ -6,6 +6,8 @@
 **Suggested repository path:** docs/multi-provider-agent-runtime.md  
 **Baseline:** main 084759f5473b10af8425b82084aa8898a7af014a68b60a128d91ef6fa57bb2a5 (PR #121). Recheck main and current working tree before changing anything.
 
+> Design decisions for R1 and R2 are in [ADR 0001](adr/0001-agent-runtime-contract.md).
+
 ## 1. Decision and scope
 
 Adopt a provider-neutral Agent Runtime Interface, preferentially integrated through Agent Client Protocol (ACP), with a Common Sandbox Manager as the authoritative execution boundary. Retain native CLI adapters wherever an ACP adapter does not yet meet the contract. ACP is a transport/session protocol, not a sandbox, not a model API and not proof that all tools are mediated by the client.
@@ -400,10 +402,10 @@ compatibility, and Developer isolation unverified.
 ```sh
 fixture_dir="$(mktemp -d)"
 chmod 755 "$fixture_dir"
-npm install --prefix "$fixture_dir" --ignore-scripts --save-exact \\
+npm install --prefix "$fixture_dir" --ignore-scripts --save-exact \
   @agentclientprotocol/claude-agent-acp@0.120.1
-GAO_CLAUDE_ACP_FIXTURE_DIR="$fixture_dir" \\
-GAO_CLAUDE_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \\
+GAO_CLAUDE_ACP_FIXTURE_DIR="$fixture_dir" \
+GAO_CLAUDE_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \
   sh scripts/probe-claude-acp.sh
 ```
 
@@ -428,8 +430,8 @@ probe verifies the pinned SHA-512 before executing the binary. No host install
 is required. Prepare the archive separately, then run:
 
 ```sh
-GAO_AGY_ARM64_ARCHIVE=/path/to/cli_linux_arm64.tar.gz \\
-GAO_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \\
+GAO_AGY_ARM64_ARCHIVE=/path/to/cli_linux_arm64.tar.gz \
+GAO_ACP_NODE_IMAGE="$(docker image inspect node:26.5.0-bookworm --format '{{.Id}}')" \
   sh scripts/probe-antigravity-acp.sh
 ```
 
