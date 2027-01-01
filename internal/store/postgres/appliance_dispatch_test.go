@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/agent"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/agentruntime"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/codex"
+	"github.com/vucongthanh92/go-agent-orchestrator/internal/provider/codex/offlinefixture"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/runner/sandbox"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/task"
 	"github.com/vucongthanh92/go-agent-orchestrator/internal/worker"
@@ -105,7 +108,7 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 	if developerImage := os.Getenv("GAO_APPLIANCE_CODEX_OFFLINE_IMAGE"); developerImage != "" {
 		binary, err := exec.LookPath("docker")
 		must(err)
-		developerManager, err = sandbox.New(filepath.Join(t.TempDir(), "developer"), binary, developerImage, sandbox.Limits{CPUs: 2, MemoryBytes: 1 << 30, WorkspaceBytes: 256 << 20, PIDs: 128, Timeout: 45 * time.Second})
+		developerManager, err = sandbox.New(filepath.Join(t.TempDir(), "developer"), binary, developerImage, codex.OfflineLimits())
 		must(err)
 		var revision int64
 		must(db.Raw("SELECT max(revision) FROM policy_versions WHERE project_id=?", project).Row().Scan(&revision))
@@ -121,7 +124,7 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 			if usage.ReservedUnits != 1 || started != 1 {
 				t.Fatal("Developer started without durable intent and budget", usage, started)
 			}
-			return codex.RunOfflineApplianceDeveloper(ctx, developerManager, job)
+			return codex.RunOfflineApplianceDeveloper(ctx, developerManager, developerImage, job)
 		}
 	}
 	leases := Leases{DB: db, EnforceQuota: true, ApplianceFixtureOnly: true, ApplianceCodexOnly: developerManager != nil}
@@ -198,21 +201,18 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 		approve(cancelled, "tests")
 		original := dispatch.Developer
 		dispatch.Developer = func(runCtx context.Context, job string) (string, error) {
-			var output strings.Builder
 			requested := false
-			result, err := developerManager.Run(runCtx, sandbox.Job{ID: job, Files: workflow.LiveDeveloperBaseFiles(), Argv: []string{
-				"/usr/bin/env", "GAO_CODEX_NATIVE_PROBE=1", "GAO_APP_SERVER_SCENARIO=hold",
-				"/opt/gao-probe/native.test", "-test.run", "^TestNativeCodexARM64$/^app-server$", "-test.v",
-			}, OnOutput: func(data []byte) {
-				output.Write(data)
-				if !requested && strings.Contains(output.String(), "GAO_APP_SERVER_IN_FLIGHT") {
+			held := codex.OfflineRuntime(developerManager, dispatch.DeveloperImage, agent.Developer, offlinefixture.Script{Hold: "holding"})
+			held.OnEvent = func(e agentruntime.Event) {
+				if !requested && e.Kind == agentruntime.TextDelta {
 					requested = true
 					_, err := tasks.CancelRun(ctx, project, owner, cancelled)
 					must(err)
 				}
-			}})
-			if !requested || !result.Stopped || result.Quarantined || result.Files != nil || !errors.Is(err, context.Canceled) {
-				t.Fatalf("cancel without confirmed sandbox stop: %v %s", err, result.Stdout)
+			}
+			outcome, err := held.Run(runCtx, agentruntime.Attempt{ID: job, Prompt: "fixture", Files: workflow.LiveDeveloperBaseFiles(), Writable: []string{"credit.go"}})
+			if !requested || !outcome.Stop.Confirmed || len(outcome.Changes) != 0 || !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancel without confirmed sandbox stop: %v %+v", err, outcome)
 			}
 			return "", err
 		}
@@ -266,7 +266,7 @@ func TestApplianceBudgetDispatch(t *testing.T) {
 	if developerManager != nil {
 		// Model the crash after RunnerManager recorded stop but before the worker
 		// completed its durable Developer step.
-		_, err := codex.RunOfflineApplianceDeveloper(ctx, developerManager, job)
+		_, err := codex.RunOfflineApplianceDeveloper(ctx, developerManager, dispatch.DeveloperImage, job)
 		must(err)
 	}
 	must(db.Exec("UPDATE runs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", interrupted).Error)

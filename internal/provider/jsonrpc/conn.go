@@ -27,6 +27,9 @@ type RemoteError struct {
 
 func (e *RemoteError) Error() string { return fmt.Sprintf("agent error %d: %s", e.Code, e.Message) }
 
+// ErrClosed marks a stream that ended between two complete messages.
+var ErrClosed = errors.New("agent stream ended")
+
 // ErrRefused answers an agent request that the client does not support.
 var ErrRefused = errors.New("method not supported by this client")
 
@@ -87,7 +90,7 @@ func (c *Conn) read(in io.Reader) {
 			return
 		}
 	}
-	err := agentruntime.Fail(agentruntime.ProtocolError, "agent closed the connection")
+	err := errors.Join(agentruntime.Fail(agentruntime.ProtocolError, "agent closed the connection"), ErrClosed)
 	if errors.Is(scanner.Err(), bufio.ErrTooLong) {
 		err = agentruntime.Fail(agentruntime.OutputLimit, "agent message is too large")
 	}
