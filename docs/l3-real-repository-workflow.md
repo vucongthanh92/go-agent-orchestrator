@@ -604,6 +604,44 @@ probe uses synthetic data and a fixture-only scope gate. Appliance dispatch,
 live credential and egress verification remain separate. The appliance stays
 handoff-only by default.
 
+## Offline App Server appliance integration (#126)
+
+The default Compose appliance remains handoff-only. For the offline App Server
+fixture, build the pinned Linux ARM64 fixture image from the public checksum-
+verified archive using the same script as the native probe:
+
+```sh
+CODEX_ARM64_ARCHIVE=/path/to/codex-npm-linux-arm64-0.180.0.tgz \
+GAO_VERIFIER_TEST_IMAGE="$(docker image inspect go-agent-verifier:go1.27.5 --format '{{.Id}}')" \
+GAO_CODEX_PROBE_CASE=appliance-image sh scripts/test-codex-native.sh
+```
+
+Set `GAO_APPLIANCE_CODEX_OFFLINE_IMAGE` to the printed image ID and use the
+explicit budgeted dispatch overlays and opt-in from slice 7b. For the project,
+set the versioned policy before creating the fixture task, using the normal
+project settings API with `enabled_profiles` containing both `fixture` and
+`codex-app-server-offline`. This profile accepts only the synthetic
+`duplicate-credit-v1` fixture with an empty runtime field. Policy mismatch
+goes to handoff without consuming budget. The appliance itself and the
+workload receive no engine socket from this profile. Only the opt-in worker
+can launch containers.
+
+The original three claim units cover planning, base verification and the
+implementation slice. The implementation slice reserves one unit before
+starting App Server and includes a separate verifier job. Both submissions
+have their own durable identity. The run remains bound to the policy,
+approval digests and pinned Developer/verifier images. App Server receives
+only the fixture inputs; it uses the image's synthetic loopback harness, not
+an account or general repository runtime. Frozen tests run in the independent
+verifier. Verified fixture results return to human review without publish
+eligibility. On restart an ambiguous job is never replayed. Confirmation
+from the durable journal leaves the reservation held until owner recovery.
+
+Set the pinned image variable while running `TEST_CASE=appliance-dispatch`
+against a disposable PostgreSQL schema to exercise real ARM64 App Server
+dispatch, budget denial, cancellation and restart reconciliation. The
+standalone managed probe retains the in-flight crash control.
+
 ## Owner decisions
 
 | Decision | Needed before | Recommendation |

@@ -11,6 +11,7 @@ services:
       - --runner-state-dir=/var/lib/gao-runner/journal
       - --verifier-image=${GAO_RUNNER_VERIFIER_IMAGE:?Set a locally available pinned verifier image ID}
     environment:
+      GAO_APPLIANCE_CODEX_OFFLINE_IMAGE: "${GAO_APPLIANCE_CODEX_OFFLINE_IMAGE:-}"
       GAO_APPLIANCE_DISPATCH_OPT_IN: "${GAO_APPLIANCE_DISPATCH_ENABLED:-false}"
     depends_on:
       appliance:
